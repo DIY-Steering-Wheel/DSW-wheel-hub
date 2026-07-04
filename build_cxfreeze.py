@@ -29,7 +29,6 @@ include_files = [
     (str(APP_DIR / "FFB_misc_programs"), "interface grafica/FFB_misc_programs"),
     (str(APP_DIR / "promicro hex"), "interface grafica/promicro hex"),
     (str(APP_DIR / "leonardo hex"), "interface grafica/leonardo hex"),
-    (str(APP_DIR / "profiles"), "interface grafica/profiles"),
     (str(APP_DIR / "avrdude.exe"), "interface grafica/avrdude.exe"),
     (str(APP_DIR / "avrdude.conf"), "interface grafica/avrdude.conf"),
     (str(APP_DIR / "libusb0.dll"), "interface grafica/libusb0.dll"),
@@ -49,8 +48,13 @@ for extra in [ROOT / "leonardo hex", ROOT / "promicro hex", ROOT / "FFB_misc_pro
         if not any(existing[1] == tgt for existing in include_files):
             include_files.append((str(extra), tgt))
 
+wheel_rim_asset = ROOT / "rane_wheel_rim_O-shape.png"
+if wheel_rim_asset.exists():
+    include_files.append((str(wheel_rim_asset), wheel_rim_asset.name))
+
 
 build_exe_options = {
+    "build_exe": str(ROOT / "build" / "DSW-Wheel-Hub"),
     "packages": ["serial", "webview"],
     "includes": ["ctypes", "json", "tempfile", "webview.platforms", "webview.platforms.edgechromium", "backend"],
     "include_files": include_files,
