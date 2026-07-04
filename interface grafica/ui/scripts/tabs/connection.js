@@ -62,6 +62,7 @@
   };
 
   module.render = function (snapshot, app) {
+    var hasConnection = !!snapshot.connected;
     app.setText("connectionFirmware", app.text(snapshot.firmware.version, "-"), "-");
     app.setText("connectionBoard", app.text(snapshot.capabilities.board_family, "-"), "-");
     app.setText("connectionActivePort", app.text(snapshot.connection.port, "-"), "-");
@@ -74,12 +75,14 @@
     } else {
       app.setText("connectionVidPid", "-", "-");
     }
-    app.setText(
-      "connectionHint",
-      snapshot.connected ? "Base conectada. Este lobby resume a firmware, o hardware detectado e as ferramentas disponiveis para esta placa." : "Use o botao do rodape para conectar a base e preencher os dados desta tela.",
-      ""
-    );
-    renderDetails(snapshot, app);
+    app.toggleHidden(app.byId("connectionEmptyState"), hasConnection);
+    app.toggleHidden(app.byId("connectionSpecList"), !hasConnection);
+    app.toggleHidden(app.byId("connectionDetails"), !hasConnection);
+    if (hasConnection) {
+      renderDetails(snapshot, app);
+    } else {
+      app.clearChildren(app.byId("connectionDetails"));
+    }
     renderTools(app);
     app.byId("connectionOpenFirmware").disabled = !(app.state.staticData && app.state.staticData.firmware_catalog && app.state.staticData.firmware_catalog.length);
     app.byId("connectionOpenWirings").disabled = !(((app.state.staticData && app.state.staticData.wiring_files) || []).length);

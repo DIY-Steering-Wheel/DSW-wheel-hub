@@ -132,8 +132,11 @@
 
   function renderDeviceMonitor(snapshot, app) {
     var monitor = snapshot.device_monitor || {};
+    var primaryWrap = app.byId("wheelPrimaryAxisPanel");
     var axesWrap = app.byId("wheelDeviceAxes");
     var buttonsWrap = app.byId("wheelDeviceButtonList");
+    var hasTwoFfb = !!(snapshot.capabilities && snapshot.capabilities.has_two_ffb_axis);
+    var primaryAxisIds = hasTwoFfb ? { x: true, y: true } : { x: true };
     var pressedButtons = new Set(monitor.buttons_pressed || []);
     var buttonCount = Number(monitor.button_count || 0);
     if (!buttonCount && pressedButtons.size) {
@@ -155,8 +158,14 @@
     app.setText("wheelDeviceButtons", buttonNames.length ? buttonNames.join(", ") : "Nenhum", "-");
     app.setText("wheelDeviceStatus", app.text(monitor.status, "Aguardando conexao."), "");
 
+    app.clearChildren(primaryWrap);
+    primaryWrap.appendChild(hasTwoFfb ? buildFfbPlane(snapshot, monitor.axes || []) : buildWheelVisualizer(snapshot, monitor.axes || []));
+
     app.clearChildren(axesWrap);
     (monitor.axes || []).forEach(function (axis) {
+      if (primaryAxisIds[String(axis.id || "").toLowerCase()]) {
+        return;
+      }
       axesWrap.appendChild(buildAxisGauge(axis));
     });
 
@@ -203,6 +212,77 @@
     card.appendChild(gauge);
     card.appendChild(meta);
     return card;
+  }
+
+  function buildWheelVisualizer(snapshot, axes) {
+    var panel = document.createElement("div");
+    var axis = findAxis(axes, "x");
+    var value = Math.max(0, Math.min(100, Number(axis && axis.value || 50)));
+    var rotation = Number(snapshot.settings && snapshot.settings.rotation_deg || 900);
+    var degrees = ((value / 100) * 2 - 1) * (rotation / 2);
+    var top = document.createElement("div");
+    var title = document.createElement("strong");
+    var valueTag = document.createElement("span");
+    var visual = document.createElement("div");
+    var rim = document.createElement("img");
+
+    panel.className = "wheel-primary-card wheel-primary-wheel";
+    top.className = "wheel-primary-head";
+    title.textContent = "Eixo X";
+    valueTag.textContent = Math.round(degrees) + " graus";
+    top.appendChild(title);
+    top.appendChild(valueTag);
+
+    visual.className = "wheel-rim-visual";
+    rim.className = "wheel-rim-image";
+    rim.src = "../../rane_wheel_rim_O-shape.png";
+    rim.alt = "Volante";
+    rim.style.transform = "rotate(" + degrees.toFixed(1) + "deg)";
+    visual.appendChild(rim);
+
+    panel.appendChild(top);
+    panel.appendChild(visual);
+    return panel;
+  }
+
+  function buildFfbPlane(snapshot, axes) {
+    var panel = document.createElement("div");
+    var xAxis = findAxis(axes, "x");
+    var yAxis = findAxis(axes, "y");
+    var x = Math.max(0, Math.min(100, Number(xAxis && xAxis.value || 50)));
+    var y = Math.max(0, Math.min(100, Number(yAxis && yAxis.value || 50)));
+    var top = document.createElement("div");
+    var title = document.createElement("strong");
+    var valueTag = document.createElement("span");
+    var plane = document.createElement("div");
+    var point = document.createElement("div");
+
+    panel.className = "wheel-primary-card wheel-primary-plane";
+    top.className = "wheel-primary-head";
+    title.textContent = "Plano X / Y";
+    valueTag.textContent = "X " + x.toFixed(0) + "% | Y " + y.toFixed(0) + "%";
+    top.appendChild(title);
+    top.appendChild(valueTag);
+
+    plane.className = "wheel-xy-plane";
+    point.className = "wheel-xy-point";
+    point.style.left = x + "%";
+    point.style.top = y + "%";
+    plane.appendChild(point);
+
+    panel.appendChild(top);
+    panel.appendChild(plane);
+    return panel;
+  }
+
+  function findAxis(axes, axisId) {
+    var index;
+    for (index = 0; index < (axes || []).length; index += 1) {
+      if (String(axes[index].id || "").toLowerCase() === String(axisId || "").toLowerCase()) {
+        return axes[index];
+      }
+    }
+    return null;
   }
 
   function buildButtonBadge(buttonId, pressed) {

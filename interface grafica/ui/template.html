@@ -58,7 +58,7 @@
   </div>
 
   <div class="modal fade" id="profileOptionsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content modal-glass">
         <div class="modal-header">
           <div class="section-headline modal-headline">
@@ -71,51 +71,19 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
         </div>
         <div class="modal-body">
-          <div class="profile-manager">
-            <aside class="profile-list-panel">
-              <div class="profile-toolbar">
-                <button id="profileCreateNew" class="app-btn primary shell-icon-btn" title="Criar novo perfil"><i class="bi bi-plus-lg"></i></button>
-                <button id="profileOptionOverwrite" class="app-btn secondary" title="Salvar por cima do perfil selecionado">Sobrescrever</button>
-                <button id="profileOptionRename" class="app-btn secondary" title="Renomear perfil">Renomear</button>
-                <button id="profileOptionOpenJson" class="app-btn secondary" title="Abrir editor JSON">JSON</button>
-                <button id="profileOptionDelete" class="app-btn shell-btn-danger" title="Excluir perfil">Excluir</button>
+          <div class="profile-manager-simple">
+            <div class="profile-manager-topbar">
+              <label class="field profile-create-field">
+                <span>Novo perfil da base conectada</span>
+                <input id="profileCreateName" type="text" maxlength="64" placeholder="meu-perfil">
+              </label>
+              <div class="profile-top-actions">
+                <button id="profileImportButton" class="app-btn" title="Importar perfil"><i class="bi bi-box-arrow-in-down"></i><span>Importar</span></button>
+                <button id="profileCreateNew" class="app-btn primary" title="Salvar configuracao atual como perfil"><i class="bi bi-plus-lg"></i><span>Salvar atual</span></button>
               </div>
-              <div class="field-grid">
-                <label class="field field-wide">
-                  <span>Novo perfil</span>
-                  <input id="profileCreateName" type="text" maxlength="64" placeholder="meu-perfil">
-                </label>
-              </div>
-              <div id="profileList" class="profile-list"></div>
-            </aside>
-
-            <section class="profile-detail-panel">
-              <div class="card shell-card">
-                <div class="card-head">
-                  <div>
-                    <div class="card-kicker">Perfil selecionado</div>
-                    <h3 id="profileOptionsCurrentName">Nenhum perfil selecionado</h3>
-                  </div>
-                </div>
-                <div id="profileOptionsHint" class="note-panel">Selecione um perfil para editar ou crie um novo a partir da base conectada.</div>
-              </div>
-
-              <div class="card shell-card">
-                <div class="card-head">
-                  <div>
-                    <div class="card-kicker">Ferramentas</div>
-                    <h3>Detalhes e nome</h3>
-                  </div>
-                </div>
-                <div class="field-grid">
-                  <label class="field field-wide">
-                    <span>Novo nome</span>
-                    <input id="profileRenameName" type="text" maxlength="64" placeholder="novo-nome">
-                  </label>
-                  <div id="profileMeta" class="note-stack"></div>
-                </div>
-              </div>
-            </section>
+            </div>
+            <div id="profileOptionsHint" class="note-panel"></div>
+            <div id="profileList" class="profile-list profile-list-compact"></div>
           </div>
         </div>
         <div class="modal-footer">
@@ -150,6 +118,44 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
           <button id="profileModalSave" type="button" class="btn btn-primary">Salvar perfil</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="windowSettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+      <div class="modal-content modal-glass">
+        <div class="modal-header">
+          <div>
+            <div class="mini-label">Janela</div>
+            <h5 class="modal-title mb-0">Configuracoes da janela</h5>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+        <div class="modal-body">
+          <div class="field-grid">
+            <label class="field field-wide">
+              <span>Tema</span>
+              <select id="windowThemeSelect">
+                <option value="default">Padrao</option>
+                <option value="light">Mais claro</option>
+                <option value="dark">Mais escuro</option>
+              </select>
+            </label>
+            <label class="field field-wide">
+              <span>Tamanho da fonte</span>
+              <select id="windowFontScaleSelect">
+                <option value="default">Padrao</option>
+                <option value="compact">Menor</option>
+                <option value="large">Maior</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="windowSettingsReset" type="button" class="btn btn-outline-secondary">Restaurar padrao</button>
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Fechar</button>
         </div>
       </div>
     </div>
@@ -241,6 +247,7 @@
                     <div class="inline-actions mb-3">
                       <button id="firmwareFeaturesInfo" class="app-btn secondary shell-icon-btn-wide"><i class="bi bi-question-lg me-2"></i>Recursos do firmware</button>
                     </div>
+                    <div class="note-panel mb-3">Clique em cada recurso para alternar entre exigir, proibir ou ignorar.</div>
                     <div id="firmwareFeatureFilters" class="filter-grid mb-3"></div>
                     <div class="field-grid two-col">
                       <label class="field">
@@ -251,7 +258,7 @@
                         <button id="firmwareFindBest" class="app-btn primary">Procurar firmware</button>
                       </div>
                     </div>
-                    <div id="firmwareRecommendationState" class="note-panel mt-3 mb-2">Selecione as funcoes desejadas para procurar o build mais compativel.</div>
+                    <div id="firmwareRecommendationState" class="note-panel mt-3 mb-2">Marque o que deve existir e o que nao pode existir para procurar o build mais compativel.</div>
                     <div id="firmwareDescription" class="note-panel"></div>
                   </div>
                 </div>

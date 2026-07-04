@@ -1,6 +1,12 @@
 (function () {
   var module = {};
   var pedals = ["brake", "accel", "clutch", "hbrake"];
+  var pedalAxisMap = {
+    brake: "y",
+    accel: "z",
+    clutch: "rx",
+    hbrake: "ry"
+  };
 
   module.state = {
     draft: null,
@@ -30,8 +36,8 @@
   };
 
   module.render = function (snapshot, app) {
-    var title = "Aguardando conexao";
-    var text = "Conecte a serial para descobrir o mapa de pedal atual.";
+    var title = "Sem leitura da base";
+    var text = "Conecte a base para carregar o modo de pedal e os ajustes disponiveis.";
     if (!snapshot.connected) {
       module.state.draft = null;
       module.state.brakePressureDraft = null;
@@ -43,26 +49,26 @@
     var values = module.state.draft || snapshot.manual_calibration;
 
     if (snapshot.connected) {
-      title = snapshot.capabilities.pedal_calibration === "Automatica" ? "Pedais em autocalibracao" : "Pedais em calibracao manual";
-      text = "Brake scaling atual: " + snapshot.settings.brake_pressure + ". ";
+      title = snapshot.capabilities.pedal_calibration === "Automatica" ? "Pedais com autocalibracao" : "Pedais com calibracao manual";
+      text = "Escala atual do freio: " + snapshot.settings.brake_pressure + ". ";
       if (snapshot.capabilities.has_load_cell) {
-        text += "Firmware com load cell HX711 no freio. ";
+        text += "Freio configurado com load cell HX711. ";
       } else {
-        text += "Firmware sem load cell; o comando B atua como balanceamento de PWM. ";
+        text += "Freio configurado sem load cell; o ajuste atua no balanceamento de PWM. ";
       }
       if (snapshot.capabilities.has_ads1015) {
         text += "ADS1015 detectado.";
       } else if (snapshot.capabilities.has_averaging) {
-        text += "Media analogica habilitada.";
+        text += "Media analogica habilitada nas entradas.";
       } else {
-        text += "Leituras analogicas diretas na placa.";
+        text += "Leitura analogica direta pela placa.";
       }
     }
 
     app.setText("pedalsModeTitle", title, "");
     app.setText("pedalsModeText", text, "");
-    app.setText("pedalsBrakePressureLabel", app.text(snapshot.settings.brake_pressure_label, "Brake scaling"), "Brake scaling");
-    app.setText("pedalsBrakePressureFieldLabel", app.text(snapshot.settings.brake_pressure_label, "Brake scaling"), "Brake scaling");
+    app.setText("pedalsBrakePressureLabel", app.text(snapshot.settings.brake_pressure_label, "Escala do freio"), "Escala do freio");
+    app.setText("pedalsBrakePressureFieldLabel", app.text(snapshot.settings.brake_pressure_label, "Escala do freio"), "Escala do freio");
     app.setText(
       "pedalsBrakePressureHint",
       snapshot.capabilities.has_load_cell
@@ -180,6 +186,8 @@
     var end = Math.min(analogLimit, Math.max(Number(minValue), Number(maxValue)));
     var title = "pedals" + cap(prefix);
     var fill = window.BRWheelApp.byId(title + "Fill");
+    var live = window.BRWheelApp.byId(title + "Live");
+    var liveValue = currentAxisValue(pedalAxisMap[prefix]);
     window.BRWheelApp.byId(title + "Min").max = String(analogLimit);
     window.BRWheelApp.byId(title + "Max").max = String(analogLimit);
     window.BRWheelApp.byId(title + "MinRange").max = String(analogLimit);
@@ -194,6 +202,21 @@
       fill.style.left = (start / analogLimit * 100) + "%";
       fill.style.width = Math.max(0, ((end - start) / analogLimit * 100)) + "%";
     }
+    if (live) {
+      live.style.left = (Math.max(0, Math.min(analogLimit, liveValue)) / analogLimit * 100) + "%";
+    }
+  }
+
+  function currentAxisValue(axisId) {
+    var monitor = window.BRWheelApp.state.snapshot && window.BRWheelApp.state.snapshot.device_monitor;
+    var axes = monitor && monitor.axes ? monitor.axes : [];
+    var index;
+    for (index = 0; index < axes.length; index += 1) {
+      if (String(axes[index].id || "").toLowerCase() === String(axisId || "").toLowerCase()) {
+        return Math.round((Number(axes[index].value || 0) / 100) * currentAnalogLimit());
+      }
+    }
+    return 0;
   }
 
   function collectManual() {

@@ -5,6 +5,7 @@ import ctypes
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,10 +28,10 @@ SERIAL_TIMEOUT = 0.35
 HISTORY_LIMIT = 120
 PROFILE_LIMIT = 24
 PORT_SCAN_INTERVAL = 2.5
-STATE_POLL_INTERVAL = 1.0
-SHIFTER_POLL_INTERVAL = 0.75
+STATE_POLL_INTERVAL = 0.35
+SHIFTER_POLL_INTERVAL = 0.18
 TRAFFIC_WINDOW_SECONDS = 1.0
-BACKGROUND_TICK_SECONDS = 0.3
+BACKGROUND_TICK_SECONDS = 0.12
 BOOTLOADER_DETECT_TIMEOUT = 12.0
 AVRDUDE_TIMEOUT = 180.0
 
@@ -205,6 +206,21 @@ def _sanitize_profile_name(name: str) -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9._ -]+", "", (name or "").strip())
     cleaned = cleaned.strip(" .")
     return cleaned[:64]
+
+
+def _next_profile_name(profile_dir: Path, base_name: str, current_file: str = "") -> str:
+    safe_base = _sanitize_profile_name(base_name)
+    if not safe_base:
+        safe_base = "perfil"
+    current_name = Path(current_file).name if current_file else ""
+    candidate = safe_base
+    index = 2
+    while True:
+        target_name = f"{candidate}.json"
+        if target_name == current_name or not (profile_dir / target_name).exists():
+            return candidate
+        candidate = f"{safe_base} - {index}"
+        index += 1
 
 
 def _extract_firmware_code(name: str) -> str:
@@ -1843,23 +1859,136 @@ class WheelController:
         updated_payload["created_at"] = payload.get("created_at", updated_payload.get("created_at", ""))
         return self.upsert_profile(target.name, name, json.dumps(updated_payload, ensure_ascii=True))
 
-    def recommend_firmwares(self, flags: list[str]) -> dict[str, Any]:
-        desired = sorted({str(flag).strip().lower() for flag in (flags or []) if str(flag).strip()})
+    def clone_profile(self, file_name: str) -> dict[str, Any]:
+        target = self.profile_dir / Path(file_name).name
+        if not target.exists():
+            return {"ok": False, "message": "Perfil nao encontrado."}
+
+        try:
+            payload = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return {"ok": False, "message": f"Falha ao ler perfil: {exc}"}
+
+        clone_name = _next_profile_name(self.profile_dir, f"{payload.get('name', target.stem)} copia")
+        payload["name"] = clone_name
+        payload.pop("created_at", None)
+        result = self.upsert_profile("", clone_name, json.dumps(payload, ensure_ascii=True))
+        if result.get("ok"):
+            result["profile"] = {"name": clone_name, "file": f"{clone_name}.json"}
+        return result
+
+    def _pick_file_dialog(self, *, save: bool, title: str, filetypes: list[tuple[str, str]], initialfile: str = "") -> str:
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+        except Exception:
+            return ""
+
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            root.attributes("-topmost", True)
+        except Exception:
+            pass
+        try:
+            if save:
+                return str(
+                    filedialog.asksaveasfilename(
+                        title=title,
+                        defaultextension=".json",
+                        filetypes=filetypes,
+                        initialfile=initialfile,
+                    )
+                )
+            return str(
+                filedialog.askopenfilename(
+                    title=title,
+                    filetypes=filetypes,
+                )
+            )
+        finally:
+            root.destroy()
+
+    def import_profile(self) -> dict[str, Any]:
+        source_name = self._pick_file_dialog(
+            save=False,
+            title="Importar perfil",
+            filetypes=[("Arquivos JSON", "*.json"), ("Todos os arquivos", "*.*")],
+        )
+        if not source_name:
+            return {"ok": False, "message": "Importacao cancelada."}
+
+        source = Path(source_name)
+        try:
+            payload = json.loads(source.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return {"ok": False, "message": f"Falha ao importar perfil: {exc}"}
+
+        if not isinstance(payload, dict):
+            return {"ok": False, "message": "O arquivo selecionado nao contem um perfil valido."}
+
+        imported_name = _next_profile_name(self.profile_dir, payload.get("name") or source.stem)
+        payload["name"] = imported_name
+        result = self.upsert_profile("", imported_name, json.dumps(payload, ensure_ascii=True))
+        if result.get("ok"):
+            result["profile"] = {"name": imported_name, "file": f"{imported_name}.json"}
+        return result
+
+    def export_profile(self, file_name: str) -> dict[str, Any]:
+        source = self.profile_dir / Path(file_name).name
+        if not source.exists():
+            return {"ok": False, "message": "Perfil nao encontrado."}
+
+        target_name = self._pick_file_dialog(
+            save=True,
+            title="Exportar perfil",
+            filetypes=[("Arquivos JSON", "*.json"), ("Todos os arquivos", "*.*")],
+            initialfile=source.name,
+        )
+        if not target_name:
+            return {"ok": False, "message": "Exportacao cancelada."}
+
+        target = Path(target_name)
+        if target.suffix.lower() != ".json":
+            target = target.with_suffix(".json")
+        try:
+            shutil.copyfile(source, target)
+        except OSError as exc:
+            return {"ok": False, "message": f"Falha ao exportar perfil: {exc}"}
+        return {"ok": True, "message": f"Perfil exportado para {target.name}."}
+
+    def recommend_firmwares(self, filters: Any) -> dict[str, Any]:
+        desired: list[str] = []
+        excluded: list[str] = []
+        if isinstance(filters, dict):
+            desired = sorted({str(flag).strip().lower() for flag in (filters.get("include") or []) if str(flag).strip()})
+            excluded = sorted({str(flag).strip().lower() for flag in (filters.get("exclude") or []) if str(flag).strip()})
+        else:
+            desired = sorted({str(flag).strip().lower() for flag in (filters or []) if str(flag).strip()})
         ranked_matches: list[dict[str, Any]] = []
         for item in self.firmware_catalog:
             available = set(item["flags"])
             matched_flags = [flag for flag in desired if flag in available]
             missing_flags = [flag for flag in desired if flag not in available]
             extra_flags = [flag for flag in item["flags"] if flag not in desired]
-            score = (len(matched_flags) * 1000) - (len(missing_flags) * 100) + item["series"] - len(extra_flags)
+            excluded_flags = [flag for flag in excluded if flag in available]
+            score = (
+                (len(matched_flags) * 1000)
+                - (len(missing_flags) * 100)
+                - (len(excluded_flags) * 3000)
+                + item["series"]
+                - len(extra_flags)
+            )
             ranked_matches.append(
                 {
                     **item,
                     "matched_flags": matched_flags,
                     "missing_flags": missing_flags,
                     "extra_flags": extra_flags,
+                    "excluded_flags": excluded_flags,
                     "match_count": len(matched_flags),
                     "missing_count": len(missing_flags),
+                    "excluded_count": len(excluded_flags),
                     "exact": len(missing_flags) == 0,
                     "score": score,
                 }
@@ -1867,6 +1996,7 @@ class WheelController:
 
         ranked_matches.sort(
             key=lambda item: (
+                item["excluded_count"],
                 item["missing_count"],
                 -item["match_count"],
                 -item["series"],
@@ -1880,6 +2010,7 @@ class WheelController:
             "ok": True,
             "message": "Busca de firmware concluida." if matches else "Nenhum firmware foi encontrado.",
             "desired_flags": desired,
+            "excluded_flags": excluded,
             "best": best,
             "matches": matches,
         }
@@ -2166,8 +2297,20 @@ class WebApi:
         result = self.controller.overwrite_profile(file_name)
         return {**result, "data": self.controller.get_snapshot()}
 
-    def recommend_firmwares(self, flags: list[str]) -> dict[str, Any]:
-        result = self.controller.recommend_firmwares(flags)
+    def clone_profile(self, file_name: str) -> dict[str, Any]:
+        result = self.controller.clone_profile(file_name)
+        return {**result, "data": self.controller.get_snapshot()}
+
+    def import_profile(self) -> dict[str, Any]:
+        result = self.controller.import_profile()
+        return {**result, "data": self.controller.get_snapshot()}
+
+    def export_profile(self, file_name: str) -> dict[str, Any]:
+        result = self.controller.export_profile(file_name)
+        return {**result, "data": self.controller.get_snapshot()}
+
+    def recommend_firmwares(self, filters: Any) -> dict[str, Any]:
+        result = self.controller.recommend_firmwares(filters)
         return {**result, "data": self.controller.get_snapshot()}
 
     def reset_flash_wizard(self) -> dict[str, Any]:

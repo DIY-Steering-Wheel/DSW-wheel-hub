@@ -2,9 +2,17 @@
   var module = {};
 
   module.bind = function (app) {
-    app.byId("serialRawSend").onclick = function () {
+    function sendCommand() {
       app.callApi("send_raw", [app.byId("serialRawInput").value]);
-    };
+    }
+
+    app.byId("serialRawSend").onclick = sendCommand;
+    app.byId("serialRawInput").addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendCommand();
+      }
+    });
   };
 
   module.render = function (snapshot, app) {
@@ -14,23 +22,24 @@
     app.clearChildren(wrap);
 
     if (snapshot.connected) {
-      app.setText("serialFeedback", "Conectado. Envie comandos diretos ao dispositivo.", "");
-      feedback.className = "note-panel";
+      app.setText("serialFeedback", "Conectado", "");
+      feedback.className = "serial-connection-state is-online";
     } else {
-      app.setText("serialFeedback", "Desconectado. Conecte o dispositivo para ativar o console.", "");
-      feedback.className = "note-panel note-panel-warning";
+      app.setText("serialFeedback", "Desconectado", "");
+      feedback.className = "serial-connection-state is-offline";
     }
 
     if (!snapshot.history.length) {
-      addItem(wrap, "Ainda nao ha historico de comandos nesta sessao.", "");
+      addItem(wrap, "Nenhum comando enviado nesta sessao.", "");
     } else {
       for (index = 0; index < snapshot.history.length && index < 24; index += 1) {
         var entry = snapshot.history[index];
-        addItem(wrap, entry.command + " → " + app.text(entry.response, "(sem resposta)"), entry.time);
+        addItem(wrap, entry.command + " -> " + app.text(entry.response, "(sem resposta)"), entry.time);
       }
     }
 
     app.byId("serialRawSend").disabled = !snapshot.connected;
+    app.byId("serialRawInput").disabled = !snapshot.connected;
   };
 
   function addItem(wrap, title, meta) {

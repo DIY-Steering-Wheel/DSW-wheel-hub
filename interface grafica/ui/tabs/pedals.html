@@ -1,19 +1,21 @@
 <section id="tab-pedals" class="tab-page">
-  <div class="page-grid two-col">
-    <article class="card">
+  <div class="page-grid two-col pedals-layout">
+    <article class="card pedals-overview-card">
       <div class="card-head">
-        <div>
-          <div class="card-kicker">Pedals mode</div>
-          <h3>Mapa de pedais carregado</h3>
+        <div class="section-headline">
+          <div>
+            <div class="card-kicker">Pedais</div>
+            <h3>Mapa ativo e ajuste rapido</h3>
+          </div>
         </div>
       </div>
       <div id="pedalsModePanel" class="note-panel note-panel-hero">
         <strong id="pedalsModeTitle">Aguardando conexao</strong>
         <p id="pedalsModeText">Conecte a serial para descobrir o mapa de pedal atual.</p>
       </div>
-      <div class="metric-grid">
+      <div class="metric-grid pedals-summary-grid">
         <div class="metric-box">
-          <span id="pedalsBrakePressureLabel">Brake scaling</span>
+          <span id="pedalsBrakePressureLabel">Escala do freio</span>
           <strong id="pedalsBrakePressure">-</strong>
         </div>
         <div class="metric-box">
@@ -32,7 +34,7 @@
       <div class="inline-actions">
         <button id="pedalsRecalibrate" class="app-btn primary">Recalibrar pedais</button>
       </div>
-      <div id="pedalsBrakePressureField" class="slider-row field-wide mt-3">
+      <div id="pedalsBrakePressureField" class="slider-row slider-row-compact field-wide mt-3">
         <label id="pedalsBrakePressureFieldLabel">Brake scaling</label>
         <input id="pedalsBrakePressureRange" type="range" min="1" max="255" step="1">
         <input id="pedalsBrakePressureInput" type="number" min="1" max="255" step="1">
@@ -40,19 +42,22 @@
       <div id="pedalsBrakePressureHint" class="note-panel mt-3">Aguardando leitura da firmware.</div>
     </article>
 
-    <article id="pedalsManualCard" class="card is-hidden">
+    <article id="pedalsManualCard" class="card pedals-manual-card is-hidden">
       <div class="card-head">
-        <div>
-          <div class="card-kicker">Manual calibration</div>
-          <h3>Minimos e maximos por pedal</h3>
+        <div class="section-headline">
+          <div>
+            <div class="card-kicker">Calibracao manual</div>
+            <h3>Faixas analogicas por pedal</h3>
+          </div>
         </div>
       </div>
       <div class="pedal-dual-grid">
         <div class="dual-range-card" data-pedal="brake">
-          <div class="dual-range-head"><strong>Freio</strong><span id="pedalsBrakeRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Eixo Y</strong><span id="pedalsBrakeRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
             <div class="dual-range-track"></div>
             <div id="pedalsBrakeFill" class="dual-range-fill"></div>
+            <div id="pedalsBrakeLive" class="dual-range-live"></div>
             <input id="pedalsBrakeMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
             <input id="pedalsBrakeMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
           </div>
@@ -63,10 +68,11 @@
         </div>
 
         <div class="dual-range-card" data-pedal="accel">
-          <div class="dual-range-head"><strong>Acelerador</strong><span id="pedalsAccelRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Eixo Z</strong><span id="pedalsAccelRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
             <div class="dual-range-track"></div>
             <div id="pedalsAccelFill" class="dual-range-fill"></div>
+            <div id="pedalsAccelLive" class="dual-range-live"></div>
             <input id="pedalsAccelMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
             <input id="pedalsAccelMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
           </div>
@@ -77,10 +83,11 @@
         </div>
 
         <div class="dual-range-card" data-pedal="clutch">
-          <div class="dual-range-head"><strong>Embreagem</strong><span id="pedalsClutchRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Eixo RX</strong><span id="pedalsClutchRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
             <div class="dual-range-track"></div>
             <div id="pedalsClutchFill" class="dual-range-fill"></div>
+            <div id="pedalsClutchLive" class="dual-range-live"></div>
             <input id="pedalsClutchMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
             <input id="pedalsClutchMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
           </div>
@@ -91,10 +98,11 @@
         </div>
 
         <div class="dual-range-card" data-pedal="hbrake">
-          <div class="dual-range-head"><strong>Handbrake</strong><span id="pedalsHbrakeRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Eixo RY</strong><span id="pedalsHbrakeRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
             <div class="dual-range-track"></div>
             <div id="pedalsHbrakeFill" class="dual-range-fill"></div>
+            <div id="pedalsHbrakeLive" class="dual-range-live"></div>
             <input id="pedalsHbrakeMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
             <input id="pedalsHbrakeMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
           </div>

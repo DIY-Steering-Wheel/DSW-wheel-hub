@@ -5,6 +5,8 @@
       currentTab: "connection",
       pollHandle: null,
       apiWaitHandle: null,
+      pollRequestHandle: null,
+      pollInFlight: false,
       booted: false,
       apiReady: false,
       profileSelection: "",
@@ -12,6 +14,13 @@
       firmwareMatches: [],
       firmwareSearch: null,
       firmwareFilterState: {},
+      windowSettings: {
+        theme: "default",
+        fontScale: "default"
+      },
+      eepromSaveTimer: null,
+      eepromSaveDeadline: 0,
+      eepromSaveTick: null,
       staticData: {
         firmware_catalog: [],
         firmware_feature_options: [],
@@ -25,10 +34,10 @@
   var defaultHelpTopics = {
     "about-overview": {
       title: "About",
-      what: "Resume o app, a versao instalada, o link oficial do projeto e o estado geral da firmware conectada.",
-      when: "Use quando quiser confirmar rapidamente qual build do app e qual base estao em uso.",
-      care: "Se a placa nao estiver conectada, alguns dados do firmware podem aparecer vazios.",
-      example: "Antes de atualizar firmware, confira aqui se o app e a base detectada sao os esperados."
+      what: "Resume o software, sua versao instalada e os links principais do projeto DSW Wheel.",
+      when: "Use quando quiser localizar o repositorio, documentacao e referencias do projeto.",
+      care: "Os links externos abrem fora do app.",
+      example: "Abra o repositorio para consultar arquivos, atualizacoes e material de configuracao do volante."
     },
     "about-links": {
       title: "Links uteis",
@@ -81,10 +90,10 @@
     },
     "firmware-wizard": {
       title: "Wizard de firmware",
-      what: "Guia a captura das portas USB, a deteccao do bootloader e a escolha do firmware mais compativel.",
+      what: "Guia a captura das portas USB, a deteccao do bootloader e a escolha do firmware mais compativel com filtros obrigatorios e proibidos.",
       when: "Use ao gravar firmware em Pro Micro, Leonardo ou Micro com bootloader AVR109.",
       care: "Escolha a placa correta e nao desconecte a USB durante a gravacao.",
-      example: "Capture as portas atuais, entre em bootloader e deixe o app detectar a nova porta automaticamente."
+      example: "Capture as portas atuais, marque o que o firmware deve ou nao deve ter, entre em bootloader e deixe o app detectar a nova porta automaticamente."
     },
     "profiles-manager": {
       title: "Gerenciador de perfis",
@@ -235,6 +244,41 @@
     getModal("uiHelpModal").show();
   }
 
+  function loadWindowSettings() {
+    var theme = "";
+    var fontScale = "";
+    try {
+      theme = window.localStorage.getItem("brwheel.theme") || "default";
+      fontScale = window.localStorage.getItem("brwheel.fontScale") || "default";
+    } catch (error) {
+      theme = "default";
+      fontScale = "default";
+    }
+    app.state.windowSettings.theme = theme;
+    app.state.windowSettings.fontScale = fontScale;
+    applyWindowSettings();
+  }
+
+  function persistWindowSettings() {
+    try {
+      window.localStorage.setItem("brwheel.theme", app.state.windowSettings.theme);
+      window.localStorage.setItem("brwheel.fontScale", app.state.windowSettings.fontScale);
+    } catch (error) {
+      return;
+    }
+  }
+
+  function applyWindowSettings() {
+    var body = document.body;
+    if (!body) {
+      return;
+    }
+    body.setAttribute("data-theme", app.state.windowSettings.theme || "default");
+    body.setAttribute("data-font-scale", app.state.windowSettings.fontScale || "default");
+    idleSet("windowThemeSelect", app.state.windowSettings.theme || "default");
+    idleSet("windowFontScaleSelect", app.state.windowSettings.fontScale || "default");
+  }
+
   function setButtonState(id, enabled) {
     var button = byId(id);
     if (button) {
@@ -246,6 +290,8 @@
     var select = byId(id);
     var currentValue = select ? select.value : "";
     var selectedValue = activePort || currentValue;
+    var likelyPort = "";
+    var hasSelectedValue = false;
     var index;
     if (!select) {
       return;
@@ -258,6 +304,12 @@
     }
 
     for (index = 0; index < ports.length; index += 1) {
+      if (!likelyPort && ports[index].likely) {
+        likelyPort = ports[index].device;
+      }
+      if (ports[index].device === selectedValue) {
+        hasSelectedValue = true;
+      }
       appendOption(
         select,
         ports[index].device,
@@ -267,7 +319,7 @@
     }
 
     if (!select.value && ports.length) {
-      select.value = selectedValue || ports[0].device;
+      select.value = (hasSelectedValue ? selectedValue : "") || likelyPort || ports[0].device;
     }
   }
 
@@ -380,6 +432,11 @@
           if (result && result.data) {
             app.render(result.data);
           }
+          if (method === "run_action" && args && args[0] === "save_eeprom" && result && result.ok) {
+            clearEepromAutosave();
+          } else if (shouldScheduleEepromSave(method, result)) {
+            scheduleEepromAutosave();
+          }
           if (result && result.message) {
             feedback(result.message, result.ok ? "success" : "error");
           }
@@ -448,6 +505,11 @@
       dockStatus.className = "badge";
       addClass(dockStatus, snapshot.connected ? "text-bg-success" : "text-bg-secondary");
     }
+
+    if (!snapshot.connected || !(snapshot.capabilities && snapshot.capabilities.supports_save)) {
+      clearEepromAutosave();
+    }
+    updateEepromSaveButton(snapshot);
   }
 
   function activateTab(tabName) {
@@ -536,33 +598,40 @@
   function renderFirmwareFeatureFilters() {
     var wrap = byId("firmwareFeatureFilters");
     var options = app.state.staticData.firmware_feature_options || [];
-    var existing = document.querySelectorAll(".firmware-filter");
+    var existing = document.querySelectorAll(".firmware-filter-chip");
     var index;
     if (!wrap) {
       return;
     }
 
     for (index = 0; index < existing.length; index += 1) {
-      app.state.firmwareFilterState[existing[index].value] = existing[index].checked;
+      app.state.firmwareFilterState[existing[index].getAttribute("data-flag")] = existing[index].getAttribute("data-mode") || "ignore";
     }
 
     clearChildren(wrap);
     for (index = 0; index < options.length; index += 1) {
-      var item = document.createElement("label");
-      var checkbox = document.createElement("input");
+      var item = document.createElement("button");
+      var state = normalizeFirmwareFilterMode(app.state.firmwareFilterState[options[index].flag]);
+      var badge = document.createElement("strong");
       var span = document.createElement("span");
-      item.className = "form-check filter-chip";
-      checkbox.type = "checkbox";
-      checkbox.className = "form-check-input firmware-filter";
-      checkbox.value = options[index].flag;
-      checkbox.checked = !!app.state.firmwareFilterState[options[index].flag];
-      span.className = "form-check-label";
+      item.type = "button";
+      item.className = "filter-chip firmware-filter-chip";
+      item.setAttribute("data-flag", options[index].flag);
+      item.setAttribute("data-mode", state);
+      badge.className = "firmware-filter-badge";
+      span.className = "firmware-filter-label";
       span.textContent = options[index].title;
-      item.appendChild(checkbox);
+      updateFirmwareFilterChip(item, badge, span, state);
+      item.appendChild(badge);
       item.appendChild(span);
       wrap.appendChild(item);
-      checkbox.onchange = function () {
-        app.state.firmwareFilterState[this.value] = this.checked;
+      item.onclick = function () {
+        var nextState = nextFirmwareFilterMode(this.getAttribute("data-mode") || "ignore");
+        var currentBadge = this.querySelector(".firmware-filter-badge");
+        var currentLabel = this.querySelector(".firmware-filter-label");
+        this.setAttribute("data-mode", nextState);
+        app.state.firmwareFilterState[this.getAttribute("data-flag")] = nextState;
+        updateFirmwareFilterChip(this, currentBadge, currentLabel, nextState);
       };
     }
   }
@@ -584,16 +653,62 @@
   }
 
   function selectedFirmwareFilters() {
-    var inputs = document.querySelectorAll(".firmware-filter");
-    var flags = [];
+    var inputs = document.querySelectorAll(".firmware-filter-chip");
+    var include = [];
+    var exclude = [];
     var index;
     for (index = 0; index < inputs.length; index += 1) {
-      app.state.firmwareFilterState[inputs[index].value] = inputs[index].checked;
-      if (inputs[index].checked) {
-        flags.push(inputs[index].value);
+      var flag = inputs[index].getAttribute("data-flag");
+      var mode = inputs[index].getAttribute("data-mode") || "ignore";
+      app.state.firmwareFilterState[flag] = mode;
+      if (mode === "include") {
+        include.push(flag);
+      } else if (mode === "exclude") {
+        exclude.push(flag);
       }
     }
-    return flags;
+    return { include: include, exclude: exclude };
+  }
+
+  function nextFirmwareFilterMode(mode) {
+    if (mode === "include") {
+      return "exclude";
+    }
+    if (mode === "exclude") {
+      return "ignore";
+    }
+    return "include";
+  }
+
+  function normalizeFirmwareFilterMode(mode) {
+    if (mode === true) {
+      return "include";
+    }
+    if (mode === "include" || mode === "exclude") {
+      return mode;
+    }
+    return "ignore";
+  }
+
+  function updateFirmwareFilterChip(node, badge, label, mode) {
+    node.className = "filter-chip firmware-filter-chip";
+    if (mode === "include") {
+      addClass(node, "is-include");
+      badge.textContent = "+";
+      badge.title = "Obrigatorio";
+      label.title = "Deve existir no firmware";
+      return;
+    }
+    if (mode === "exclude") {
+      addClass(node, "is-exclude");
+      badge.textContent = "-";
+      badge.title = "Proibido";
+      label.title = "Nao pode existir no firmware";
+      return;
+    }
+    badge.textContent = "\u2022";
+    badge.title = "Ignorado";
+    label.title = "Nao influencia a busca";
   }
 
   function currentFirmwarePool() {
@@ -678,12 +793,15 @@
         (record.minimum_app_version ? " Requer wheel control " + record.minimum_app_version + " ou mais novo." : "") +
         (record.matched_flags && record.matched_flags.length ? " Recursos atendidos: " + joinFlagTitles(record.matched_flags) + "." : "") +
         (!perfect ? " Recursos desejados que faltam: " + joinFlagTitles(record.missing_flags) + "." : "") +
+        (record.excluded_flags && record.excluded_flags.length ? " Recursos proibidos encontrados: " + joinFlagTitles(record.excluded_flags) + "." : "") +
         (record.extra_flags && record.extra_flags.length ? " Extras presentes: " + joinFlagTitles(record.extra_flags) + "." : "");
     }
 
     if (recommendation) {
       if (!record) {
-        recommendation.textContent = "Selecione as funcoes desejadas para procurar o build mais compativel.";
+        recommendation.textContent = "Marque o que deve existir e o que nao pode existir para procurar o build mais compativel.";
+      } else if (record.excluded_flags && record.excluded_flags.length) {
+        recommendation.textContent = "Nao existe resultado limpo para esse filtro. Este build ainda traz: " + joinFlagTitles(record.excluded_flags) + ".";
       } else if (record.missing_flags && record.missing_flags.length) {
         recommendation.textContent = "Nao existe combinacao perfeita para esse filtro. Este build cobre " + record.match_count + " recurso(s) e nao possui: " + joinFlagTitles(record.missing_flags) + ".";
       } else {
@@ -742,7 +860,7 @@
       return "Bootloader reapareceu e a gravacao esta em andamento.";
     }
     if (flash.wizard_stage === "flash-complete") {
-      return "Firmware gravado com sucesso.";
+      return "Firmware gravado com sucesso. Voce pode iniciar outra gravacao agora.";
     }
     if (flash.wizard_stage === "flash-error" || flash.wizard_stage === "flash-timeout") {
       return "A gravacao falhou. Revise o log, volte etapas se necessario e tente novamente.";
@@ -778,8 +896,8 @@
     }
 
     if (flash.wizard_stage === "flash-complete") {
-      nextButton.textContent = "Concluido";
-      nextButton.disabled = true;
+      nextButton.textContent = "Nova gravacao";
+      nextButton.disabled = false;
       return;
     }
 
@@ -848,29 +966,18 @@
       }
     }
 
-    setText("profileOptionsCurrentName", selectedProfile ? selectedProfile.name : "Nenhum perfil selecionado", "Nenhum perfil selecionado");
     setText(
       "profileOptionsHint",
-      selectedProfile ? "Ferramentas no topo; selecione outro perfil pela lista ao lado quando quiser trocar o alvo." : "Sem perfil selecionado. Se a base estiver conectada, voce pode criar um novo perfil a partir da configuracao atual.",
+      "",
       ""
     );
     renderProfileList(snapshot, selected);
-    renderProfileMeta(selectedProfile);
-
-    if (selectedProfile) {
-      idleSet("profileRenameName", selectedProfile.name);
-    } else {
-      idleSet("profileRenameName", "");
-    }
     if (!byId("profileCreateName").value && snapshot.connected) {
       idleSet("profileCreateName", "perfil-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-"));
     }
 
     setButtonState("profileCreateNew", snapshot.connected);
-    setButtonState("profileOptionOverwrite", snapshot.connected && hasSelectedProfile());
-    setButtonState("profileOptionRename", hasSelectedProfile());
-    setButtonState("profileOptionDelete", hasSelectedProfile());
-    setButtonState("profileOptionOpenJson", hasSelectedProfile());
+    setButtonState("profileImportButton", true);
   }
 
   function renderProfileList(snapshot, selected) {
@@ -895,48 +1002,101 @@
   }
 
   function buildProfileListItem(profile, active) {
+    var row = document.createElement("div");
+    var main = document.createElement("div");
     var button = document.createElement("button");
     var title = document.createElement("strong");
     var meta = document.createElement("small");
+    var actions = document.createElement("div");
+
+    row.className = "profile-list-item" + (active ? " active" : "");
+    row.setAttribute("data-profile-file", profile.file);
+    main.className = "profile-list-main";
     button.type = "button";
-    button.className = "profile-list-item" + (active ? " active" : "");
-    button.setAttribute("data-profile-file", profile.file);
+    button.className = "profile-list-select";
     title.textContent = profile.name;
     meta.textContent = (profile.firmware || "sem firmware marcado") + (profile.created_at ? " - " + profile.created_at : "");
     button.appendChild(title);
     button.appendChild(meta);
+    main.appendChild(button);
+    actions.className = "profile-list-actions";
+    actions.appendChild(buildProfileActionButton("bi-pencil", "Renomear perfil", function () {
+      renameProfilePrompt(profile);
+    }));
+    actions.appendChild(buildProfileActionButton("bi-copy", "Clonar perfil", function () {
+      cloneProfile(profile.file);
+    }));
+    actions.appendChild(buildProfileActionButton("bi-box-arrow-up", "Exportar perfil", function () {
+      exportProfile(profile.file);
+    }));
+    actions.appendChild(buildProfileActionButton("bi-trash", "Excluir perfil", function () {
+      deleteProfile(profile.file);
+    }, "danger"));
     button.onclick = function () {
       app.state.profileSelection = profile.file;
       byId("dockProfileSelect").value = profile.file;
       fillProfileOptions(app.state.snapshot || { connected: false, profiles: [] });
     };
+    row.appendChild(main);
+    row.appendChild(actions);
+    return row;
+  }
+
+  function buildProfileActionButton(iconClass, title, handler, extraClass) {
+    var button = document.createElement("button");
+    var icon = document.createElement("i");
+    button.type = "button";
+    button.className = "profile-row-action" + (extraClass ? " " + extraClass : "");
+    button.title = title;
+    button.setAttribute("aria-label", title);
+    icon.className = "bi " + iconClass;
+    button.appendChild(icon);
+    button.onclick = function (event) {
+      event.stopPropagation();
+      handler();
+    };
     return button;
   }
 
-  function renderProfileMeta(profile) {
-    var wrap = byId("profileMeta");
-    var items = [];
-    if (!wrap) {
+  function renameProfilePrompt(profile) {
+    var newName = window.prompt("Novo nome para o perfil:", profile.name);
+    if (!newName || !newName.trim()) {
       return;
     }
-    clearChildren(wrap);
-    if (!profile) {
-      wrap.appendChild(buildMetaNote("Selecione um perfil para ver os detalhes aqui."));
-      return;
-    }
-    items.push("Arquivo: " + profile.file);
-    items.push("Firmware: " + text(profile.firmware, "nao informado"));
-    items.push("Criado em: " + text(profile.created_at, "nao informado"));
-    items.forEach(function (item) {
-      wrap.appendChild(buildMetaNote(item));
+    callApi("rename_profile", [profile.file, newName.trim()]).then(function (result) {
+      if (result && result.ok) {
+        chooseProfileFromResult(result, newName.trim());
+        fillProfileOptions(app.state.snapshot || { connected: false, profiles: [] });
+      }
     });
   }
 
-  function buildMetaNote(message) {
-    var note = document.createElement("div");
-    note.className = "note";
-    note.textContent = message;
-    return note;
+  function cloneProfile(fileName) {
+    callApi("clone_profile", [fileName]).then(function (result) {
+      var preferredName = result && result.profile ? result.profile.name : "";
+      if (result && result.ok) {
+        chooseProfileFromResult(result, preferredName);
+        fillProfileOptions(app.state.snapshot || { connected: false, profiles: [] });
+      }
+    });
+  }
+
+  function exportProfile(fileName) {
+    callApi("export_profile", [fileName]);
+  }
+
+  function deleteProfile(fileName) {
+    if (!window.confirm("Excluir este perfil?")) {
+      return;
+    }
+    callApi("delete_profile", [fileName]).then(function (result) {
+      if (result && result.ok) {
+        if (selectedProfileFile() === fileName) {
+          app.state.profileSelection = "";
+        }
+        fillProfileOptions(app.state.snapshot || { connected: false, profiles: [] });
+      }
+    });
   }
 
   function openProfileOptionsModal() {
@@ -986,44 +1146,14 @@
       });
     };
 
-    byId("profileOptionOverwrite").onclick = function () {
-      if (!hasSelectedProfile()) {
-        return;
-      }
-      callApi("overwrite_profile", [selectedProfileFile()]);
-    };
-
-    byId("profileOptionRename").onclick = function () {
-      var newName = byId("profileRenameName").value;
-      if (!hasSelectedProfile()) {
-        return;
-      }
-      callApi("rename_profile", [selectedProfileFile(), newName]).then(function (result) {
+    byId("profileImportButton").onclick = function () {
+      callApi("import_profile").then(function (result) {
+        var preferredName = result && result.profile ? result.profile.name : "";
         if (result && result.ok) {
-          chooseProfileFromResult(result, newName);
+          chooseProfileFromResult(result, preferredName);
           fillProfileOptions(app.state.snapshot || { connected: false, profiles: [] });
         }
       });
-    };
-
-    byId("profileOptionDelete").onclick = function () {
-      if (!hasSelectedProfile()) {
-        return;
-      }
-      callApi("delete_profile", [selectedProfileFile()]).then(function (result) {
-        if (result && result.ok) {
-          app.state.profileSelection = "";
-          getModal("profileOptionsModal").hide();
-        }
-      });
-    };
-
-    byId("profileOptionOpenJson").onclick = function () {
-      if (!hasSelectedProfile()) {
-        return;
-      }
-      getModal("profileOptionsModal").hide();
-      openProfileJsonModal();
     };
   }
 
@@ -1055,6 +1185,17 @@
     var flash = snapshot.flash_state || {};
     var step = app.state.firmwareUiStep;
     var selectedRecord = findFirmwareRecord(byId("firmwareSelect").value);
+
+    if (flash.wizard_stage === "flash-complete") {
+      callApi("reset_flash_wizard").then(function () {
+        app.state.firmwareUiStep = 1;
+        app.state.firmwareMatches = [];
+        app.state.firmwareSearch = null;
+        renderFirmwareSelect("");
+        renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
+      });
+      return;
+    }
 
     if (step === 1) {
       if (flash.baseline_ports && flash.baseline_ports.length) {
@@ -1182,6 +1323,32 @@
     });
   }
 
+  function bindWindowSettings() {
+    byId("connectionWindowSettings").onclick = function () {
+      applyWindowSettings();
+      getModal("windowSettingsModal").show();
+    };
+
+    byId("windowThemeSelect").onchange = function () {
+      app.state.windowSettings.theme = this.value || "default";
+      applyWindowSettings();
+      persistWindowSettings();
+    };
+
+    byId("windowFontScaleSelect").onchange = function () {
+      app.state.windowSettings.fontScale = this.value || "default";
+      applyWindowSettings();
+      persistWindowSettings();
+    };
+
+    byId("windowSettingsReset").onclick = function () {
+      app.state.windowSettings.theme = "default";
+      app.state.windowSettings.fontScale = "default";
+      applyWindowSettings();
+      persistWindowSettings();
+    };
+  }
+
   function bindDock() {
     byId("dockRefreshPorts").onclick = function () {
       callApi("refresh_ports");
@@ -1202,6 +1369,7 @@
     };
 
     byId("dockSaveEeprom").onclick = function () {
+      clearEepromAutosave();
       callApi("run_action", ["save_eeprom"]);
     };
 
@@ -1284,6 +1452,92 @@
     }
   }
 
+  function shouldScheduleEepromSave(method, result) {
+    if (!result || !result.ok || !result.data || !result.data.connected) {
+      return false;
+    }
+    if (!(result.data.capabilities && result.data.capabilities.supports_save)) {
+      return false;
+    }
+    return [
+      "update_basic_settings",
+      "update_ffb_settings",
+      "update_desktop_effects",
+      "update_output_settings",
+      "update_shifter_settings",
+      "update_manual_calibration",
+      "apply_profile"
+    ].indexOf(method) !== -1;
+  }
+
+  function scheduleEepromAutosave() {
+    var snapshot = app.state.snapshot || {};
+    if (!(snapshot.connected && snapshot.capabilities && snapshot.capabilities.supports_save)) {
+      return;
+    }
+    clearEepromAutosaveTimerOnly();
+    app.state.eepromSaveDeadline = Date.now() + 10000;
+    app.state.eepromSaveTimer = window.setTimeout(function () {
+      clearEepromAutosaveTimerOnly();
+      callApi("run_action", ["save_eeprom"]);
+    }, 10000);
+    if (!app.state.eepromSaveTick) {
+      app.state.eepromSaveTick = window.setInterval(function () {
+        updateEepromSaveButton(app.state.snapshot || {});
+      }, 100);
+    }
+    updateEepromSaveButton(snapshot);
+  }
+
+  function clearEepromAutosaveTimerOnly() {
+    if (app.state.eepromSaveTimer) {
+      window.clearTimeout(app.state.eepromSaveTimer);
+      app.state.eepromSaveTimer = null;
+    }
+  }
+
+  function clearEepromAutosave() {
+    clearEepromAutosaveTimerOnly();
+    app.state.eepromSaveDeadline = 0;
+    if (app.state.eepromSaveTick) {
+      window.clearInterval(app.state.eepromSaveTick);
+      app.state.eepromSaveTick = null;
+    }
+    updateEepromSaveButton(app.state.snapshot || {});
+  }
+
+  function updateEepromSaveButton(snapshot) {
+    var button = byId("dockSaveEeprom");
+    var remaining;
+    var total;
+    var progress;
+    if (!button) {
+      return;
+    }
+    button.style.removeProperty("--save-progress");
+    removeClass(button, "autosave-pending");
+    if (!(snapshot.connected && snapshot.capabilities && snapshot.capabilities.supports_save)) {
+      button.textContent = "Salvar EEPROM";
+      return;
+    }
+    if (!app.state.eepromSaveDeadline) {
+      button.textContent = "Salvar EEPROM";
+      return;
+    }
+    remaining = Math.max(0, app.state.eepromSaveDeadline - Date.now());
+    total = 10000;
+    progress = remaining / total;
+    if (remaining <= 0) {
+      button.textContent = "Salvando EEPROM...";
+      addClass(button, "autosave-pending");
+      button.style.setProperty("--save-progress", "0%");
+      return;
+    }
+    addClass(button, "autosave-pending");
+    button.style.setProperty("--save-progress", (progress * 100).toFixed(1) + "%");
+    button.textContent = "Salvar EEPROM (" + Math.ceil(remaining / 1000) + "s)";
+  }
+
   function hydrateFromApi() {
     if (!hasApi()) {
       return;
@@ -1296,23 +1550,49 @@
       app.state.apiReady = true;
       render(snapshot);
       return callApi("refresh_ports");
-    }).then(function () {
-      if (app.state.pollHandle) {
-        return;
+    }).then(scheduleNextSnapshotPoll);
+  }
+
+  function currentPollIntervalMs() {
+    if (!app.state.snapshot || !app.state.snapshot.connected) {
+      return 900;
+    }
+    if (app.state.currentTab === "serial" || app.state.currentTab === "shifter") {
+      return 220;
+    }
+    if (app.state.currentTab === "wheel" || app.state.currentTab === "pedals" || app.state.currentTab === "ffb") {
+      return 360;
+    }
+    return 700;
+  }
+
+  function scheduleNextSnapshotPoll() {
+    if (app.state.pollRequestHandle) {
+      window.clearTimeout(app.state.pollRequestHandle);
+    }
+    app.state.pollRequestHandle = window.setTimeout(requestSnapshotPoll, currentPollIntervalMs());
+  }
+
+  function requestSnapshotPoll() {
+    if (!hasApi()) {
+      scheduleNextSnapshotPoll();
+      return;
+    }
+    if (app.state.pollInFlight) {
+      scheduleNextSnapshotPoll();
+      return;
+    }
+    app.state.pollInFlight = true;
+    window.pywebview.api.get_snapshot().then(
+      function (snapshot) {
+        render(snapshot);
+      },
+      function (error) {
+        feedback(String(error), "error");
       }
-      app.state.pollHandle = window.setInterval(function () {
-        if (!hasApi()) {
-          return;
-        }
-        window.pywebview.api.get_snapshot().then(
-          function (snapshot) {
-            render(snapshot);
-          },
-          function (error) {
-            feedback(String(error), "error");
-          }
-        );
-      }, 1400);
+    ).finally(function () {
+      app.state.pollInFlight = false;
+      scheduleNextSnapshotPoll();
     });
   }
 
@@ -1348,6 +1628,8 @@
     bindProfileOptionsModal();
     bindProfileJsonModal();
     bindFirmwareModal();
+    bindWindowSettings();
+    loadWindowSettings();
 
     for (tabName in app.tabs) {
       if (app.tabs.hasOwnProperty(tabName) && app.tabs[tabName].bind) {

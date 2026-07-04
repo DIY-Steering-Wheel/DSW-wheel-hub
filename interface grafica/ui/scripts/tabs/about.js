@@ -42,32 +42,9 @@
 
   module.render = function (snapshot, app) {
     app.setText("aboutVersionBadge", "v" + version, "");
-    renderSummary(snapshot, app);
     renderLinks(app);
-    renderProjectInfo(snapshot, app);
     renderCreators(app);
   };
-
-  function renderSummary(snapshot, app) {
-    var wrap = app.byId("aboutSummaryMeta");
-    var metrics = [
-      { label: "Versao", value: "v" + version },
-      { label: "Placa", value: app.text(snapshot.capabilities.board_family, "-") },
-      { label: "Conexao", value: snapshot.connected ? "Online" : "Offline" }
-    ];
-    app.clearChildren(wrap);
-    metrics.forEach(function (metric) {
-      var box = document.createElement("div");
-      var span = document.createElement("span");
-      var strong = document.createElement("strong");
-      box.className = "metric-box";
-      span.textContent = metric.label;
-      strong.textContent = metric.value;
-      box.appendChild(span);
-      box.appendChild(strong);
-      wrap.appendChild(box);
-    });
-  }
 
   function renderLinks(app) {
     var wrap = app.byId("aboutLinks");
@@ -89,24 +66,6 @@
       card.appendChild(meta);
       card.appendChild(anchor);
       wrap.appendChild(card);
-    });
-  }
-
-  function renderProjectInfo(snapshot, app) {
-    var wrap = app.byId("aboutProjectInfo");
-    var info = [
-      "Base: " + app.text(snapshot.capabilities.board_family, "-"),
-      "Status: " + (snapshot.connected ? "Online" : "Offline"),
-      "Flags detectadas: " + ((snapshot.capabilities.flag_titles || []).length ? snapshot.capabilities.flag_titles.join(", ") : "nenhuma"),
-      "Saida FFB: " + app.text(snapshot.capabilities.output, "-"),
-      "Encoder: " + app.text(snapshot.capabilities.encoder, "-")
-    ];
-    app.clearChildren(wrap);
-    info.forEach(function (item) {
-      var note = document.createElement("div");
-      note.className = "note";
-      note.textContent = item;
-      wrap.appendChild(note);
     });
   }
 

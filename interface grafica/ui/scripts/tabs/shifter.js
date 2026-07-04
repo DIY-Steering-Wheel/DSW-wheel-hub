@@ -42,7 +42,7 @@
     app.setText("shifterSlotValue", slot.label, "");
     app.setText(
       "shifterReverseHint",
-      "Reverse usa a entrada " + window.BRWheelApp.text(snapshot.capabilities.reverse_button_port, "button0") + ". Ligue o botao de reverse nessa porta; quando ativado, a firmware troca a ultima faixa da grade por marcha a re.",
+      "Entrada de reverse: " + window.BRWheelApp.text(snapshot.capabilities.reverse_button_port, "button0") + ". Quando ativa, a ultima coluna da grade comuta para re ou para 7/8 conforme o modo configurado.",
       ""
     );
 

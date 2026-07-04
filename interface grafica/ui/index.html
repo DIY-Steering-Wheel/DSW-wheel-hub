@@ -25,53 +25,53 @@
     <main class="shell-main">
       <section class="content-area">
         <section id="tab-connection" class="tab-page active">
-  <div class="page-grid two-col">
-    <article class="card">
+  <div class="page-grid two-col connection-grid">
+    <article class="card connection-device-card">
       <div class="card-head">
         <div>
           <div class="card-kicker">Placa conectada</div>
           <h3>Identificacao e recursos</h3>
         </div>
       </div>
-      <div class="metric-grid">
-        <div class="metric-box">
+      <div id="connectionEmptyState" class="note-panel note-panel-warning is-hidden">Nenhuma placa conectada. Conecte para exibir os recursos disponiveis.</div>
+      <div id="connectionSpecList" class="connection-spec-list">
+        <div class="metric-box connection-spec-item">
           <span>Firmware</span>
           <strong id="connectionFirmware">-</strong>
         </div>
-        <div class="metric-box">
+        <div class="metric-box connection-spec-item">
           <span>Placa</span>
           <strong id="connectionBoard">-</strong>
         </div>
-        <div class="metric-box">
+        <div class="metric-box connection-spec-item">
           <span>Porta ativa</span>
           <strong id="connectionActivePort">-</strong>
         </div>
-        <div class="metric-box">
+        <div class="metric-box connection-spec-item">
           <span>VID:PID</span>
           <strong id="connectionVidPid">-</strong>
         </div>
-        <div class="metric-box">
+        <div class="metric-box connection-spec-item">
           <span>Estado</span>
           <strong id="connectionState">-</strong>
         </div>
-        <div class="metric-box">
+        <div class="metric-box connection-spec-item">
           <span>Encoder</span>
           <strong id="connectionEncoder">-</strong>
         </div>
-        <div class="metric-box">
+        <div class="metric-box connection-spec-item">
           <span>Saida</span>
           <strong id="connectionOutput">-</strong>
         </div>
-        <div class="metric-box">
+        <div class="metric-box connection-spec-item">
           <span>Botoes</span>
           <strong id="connectionButtons">-</strong>
         </div>
       </div>
-      <div id="connectionHint" class="note-panel">Use o botao do rodape para conectar a base e preencher os dados desta tela.</div>
       <div id="connectionDetails" class="note-stack mt-3"></div>
     </article>
 
-    <article class="card">
+    <article class="card connection-tools-card">
       <div class="card-head">
         <div class="section-headline">
           <div>
@@ -85,6 +85,7 @@
         <button id="connectionRefreshSnapshot" class="app-btn secondary">Recarregar snapshot</button>
         <button id="connectionOpenFirmware" class="app-btn primary">Gravar firmware</button>
         <button id="connectionOpenWirings" class="app-btn secondary shell-icon-btn-wide"><i class="bi bi-diagram-3 me-2"></i>Ligacoes Eletricas</button>
+        <button id="connectionWindowSettings" class="app-btn secondary shell-icon-btn-wide"><i class="bi bi-sliders me-2"></i>Configurar</button>
       </div>
       <div id="connectionTools" class="tool-grid mt-3"></div>
     </article>
@@ -95,19 +96,9 @@
   <div class="page-grid two-col">
     <article class="card field-wide">
       <div class="card-head">
-        <div class="section-headline">
-          <div>
-            <div class="card-kicker">Projeto</div>
-            <h3>DSW Wheel Hub</h3>
-          </div>
-          <button
-            type="button"
-            class="app-btn secondary shell-icon-btn help-trigger"
-            data-help-key="about-overview"
-            title="Ajuda sobre o projeto"
-          >
-            <i class="bi bi-question-lg"></i>
-          </button>
+        <div>
+          <div class="card-kicker">Programa</div>
+          <h3>DSW Wheel Hub</h3>
         </div>
       </div>
 
@@ -125,26 +116,14 @@
         >
           <i class="bi bi-github me-2"></i>GitHub do projeto
         </a>
-
-        <div id="aboutSummaryMeta" class="metric-grid mt-3"></div>
       </div>
     </article>
 
     <article class="card">
       <div class="card-head">
-        <div class="section-headline">
-          <div>
-            <div class="card-kicker">Links uteis</div>
-            <h3>Acesso rapido</h3>
-          </div>
-          <button
-            type="button"
-            class="app-btn secondary shell-icon-btn help-trigger"
-            data-help-key="about-links"
-            title="Ajuda sobre links uteis"
-          >
-            <i class="bi bi-question-lg"></i>
-          </button>
+        <div>
+          <div class="card-kicker">Links uteis</div>
+          <h3>Acesso rapido</h3>
         </div>
       </div>
 
@@ -153,40 +132,9 @@
 
     <article class="card">
       <div class="card-head">
-        <div class="section-headline">
-          <div>
-            <div class="card-kicker">Dispositivo</div>
-            <h3>Resumo da base</h3>
-          </div>
-          <button
-            type="button"
-            class="app-btn secondary shell-icon-btn help-trigger"
-            data-help-key="about-device"
-            title="Ajuda sobre dispositivo"
-          >
-            <i class="bi bi-question-lg"></i>
-          </button>
-        </div>
-      </div>
-
-      <div id="aboutProjectInfo" class="note-stack"></div>
-    </article>
-
-    <article class="card">
-      <div class="card-head">
-        <div class="section-headline">
-          <div>
-            <div class="card-kicker">Creditos</div>
-            <h3>Autores essenciais</h3>
-          </div>
-          <button
-            type="button"
-            class="app-btn secondary shell-icon-btn help-trigger"
-            data-help-key="about-credits"
-            title="Ajuda sobre creditos"
-          >
-            <i class="bi bi-question-lg"></i>
-          </button>
+        <div>
+          <div class="card-kicker">Creditos</div>
+          <h3>Autores essenciais</h3>
         </div>
       </div>
 
@@ -194,6 +142,7 @@
     </article>
   </div>
 </section>
+
         <section id="tab-wheel" class="tab-page">
   <div class="wheel-basic-layout">
     <article class="card wheel-config-card">
@@ -276,31 +225,14 @@
       </div>
 
       <div class="wheel-live-panel">
-        <section>
-          <div class="section-headline compact">
-            <div>
-              <div class="card-kicker">Eixos</div>
-              <h3>Posicao atual</h3>
-            </div>
-          </div>
-          <div id="wheelDeviceAxes" class="wheel-axis-grid"></div>
-        </section>
-
-        <div class="card-divider"></div>
-
-        <section>
-          <div class="section-headline compact">
-            <div>
-              <div class="card-kicker">Botoes</div>
-              <h3>Status de cada botao</h3>
-            </div>
-          </div>
-          <div id="wheelDeviceButtonList" class="wheel-button-status-grid"></div>
-        </section>
+        <div id="wheelPrimaryAxisPanel" class="wheel-primary-axis-panel"></div>
+        <div id="wheelDeviceAxes" class="wheel-axis-grid wheel-axis-grid-compact"></div>
+        <div id="wheelDeviceButtonList" class="wheel-button-status-grid"></div>
       </div>
     </article>
   </div>
 </section>
+
         <section id="tab-ffb" class="tab-page">
   <div class="page-grid">
     <article class="card">
@@ -353,21 +285,23 @@
 </section>
 
         <section id="tab-pedals" class="tab-page">
-  <div class="page-grid two-col">
-    <article class="card">
+  <div class="page-grid two-col pedals-layout">
+    <article class="card pedals-overview-card">
       <div class="card-head">
-        <div>
-          <div class="card-kicker">Pedals mode</div>
-          <h3>Mapa de pedais carregado</h3>
+        <div class="section-headline">
+          <div>
+            <div class="card-kicker">Pedais</div>
+            <h3>Mapa ativo e ajuste rapido</h3>
+          </div>
         </div>
       </div>
       <div id="pedalsModePanel" class="note-panel note-panel-hero">
         <strong id="pedalsModeTitle">Aguardando conexao</strong>
         <p id="pedalsModeText">Conecte a serial para descobrir o mapa de pedal atual.</p>
       </div>
-      <div class="metric-grid">
+      <div class="metric-grid pedals-summary-grid">
         <div class="metric-box">
-          <span id="pedalsBrakePressureLabel">Brake scaling</span>
+          <span id="pedalsBrakePressureLabel">Escala do freio</span>
           <strong id="pedalsBrakePressure">-</strong>
         </div>
         <div class="metric-box">
@@ -386,7 +320,7 @@
       <div class="inline-actions">
         <button id="pedalsRecalibrate" class="app-btn primary">Recalibrar pedais</button>
       </div>
-      <div id="pedalsBrakePressureField" class="slider-row field-wide mt-3">
+      <div id="pedalsBrakePressureField" class="slider-row slider-row-compact field-wide mt-3">
         <label id="pedalsBrakePressureFieldLabel">Brake scaling</label>
         <input id="pedalsBrakePressureRange" type="range" min="1" max="255" step="1">
         <input id="pedalsBrakePressureInput" type="number" min="1" max="255" step="1">
@@ -394,19 +328,22 @@
       <div id="pedalsBrakePressureHint" class="note-panel mt-3">Aguardando leitura da firmware.</div>
     </article>
 
-    <article id="pedalsManualCard" class="card is-hidden">
+    <article id="pedalsManualCard" class="card pedals-manual-card is-hidden">
       <div class="card-head">
-        <div>
-          <div class="card-kicker">Manual calibration</div>
-          <h3>Minimos e maximos por pedal</h3>
+        <div class="section-headline">
+          <div>
+            <div class="card-kicker">Calibracao manual</div>
+            <h3>Faixas analogicas por pedal</h3>
+          </div>
         </div>
       </div>
       <div class="pedal-dual-grid">
         <div class="dual-range-card" data-pedal="brake">
-          <div class="dual-range-head"><strong>Freio</strong><span id="pedalsBrakeRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Eixo Y</strong><span id="pedalsBrakeRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
             <div class="dual-range-track"></div>
             <div id="pedalsBrakeFill" class="dual-range-fill"></div>
+            <div id="pedalsBrakeLive" class="dual-range-live"></div>
             <input id="pedalsBrakeMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
             <input id="pedalsBrakeMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
           </div>
@@ -417,10 +354,11 @@
         </div>
 
         <div class="dual-range-card" data-pedal="accel">
-          <div class="dual-range-head"><strong>Acelerador</strong><span id="pedalsAccelRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Eixo Z</strong><span id="pedalsAccelRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
             <div class="dual-range-track"></div>
             <div id="pedalsAccelFill" class="dual-range-fill"></div>
+            <div id="pedalsAccelLive" class="dual-range-live"></div>
             <input id="pedalsAccelMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
             <input id="pedalsAccelMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
           </div>
@@ -431,10 +369,11 @@
         </div>
 
         <div class="dual-range-card" data-pedal="clutch">
-          <div class="dual-range-head"><strong>Embreagem</strong><span id="pedalsClutchRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Eixo RX</strong><span id="pedalsClutchRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
             <div class="dual-range-track"></div>
             <div id="pedalsClutchFill" class="dual-range-fill"></div>
+            <div id="pedalsClutchLive" class="dual-range-live"></div>
             <input id="pedalsClutchMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
             <input id="pedalsClutchMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
           </div>
@@ -445,10 +384,11 @@
         </div>
 
         <div class="dual-range-card" data-pedal="hbrake">
-          <div class="dual-range-head"><strong>Handbrake</strong><span id="pedalsHbrakeRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Eixo RY</strong><span id="pedalsHbrakeRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
             <div class="dual-range-track"></div>
             <div id="pedalsHbrakeFill" class="dual-range-fill"></div>
+            <div id="pedalsHbrakeLive" class="dual-range-live"></div>
             <input id="pedalsHbrakeMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
             <input id="pedalsHbrakeMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
           </div>
@@ -466,8 +406,8 @@
 </section>
 
         <section id="tab-shifter" class="tab-page">
-  <div class="page-grid two-col">
-    <article class="card">
+  <div class="page-grid two-col shifter-layout">
+    <article class="card shifter-visual-card">
       <div class="card-head">
         <div class="section-headline">
           <div>
@@ -477,7 +417,7 @@
           <button type="button" class="app-btn secondary shell-icon-btn help-trigger" data-help-key="shifter-grid" title="Ajuda do cambio"><i class="bi bi-question-lg"></i></button>
         </div>
       </div>
-      <div class="metric-grid">
+      <div class="metric-grid shifter-summary-grid">
         <div class="metric-box">
           <span>Leitura XY</span>
           <strong id="shifterLiveValue">0 / 0</strong>
@@ -508,14 +448,14 @@
           <div id="shifterNeutralLabel" class="shifter-slot-label slot-neutral">N</div>
         </div>
       </div>
-      <div id="shifterReverseHint" class="note-panel mt-3">Reverse: aguardando dados da firmware.</div>
       <div class="shifter-divider-readout">
         <span id="shifterXCutSummary">X: 0 / 0 / 0</span>
         <span id="shifterYCutSummary">Y: 0 / 0</span>
       </div>
+      <div id="shifterReverseHint" class="note-panel mt-3">Reverse: aguardando dados da firmware.</div>
     </article>
 
-    <article class="card">
+    <article class="card shifter-config-card">
       <div class="card-head">
         <div class="section-headline">
           <div>
@@ -543,34 +483,25 @@
 </section>
 
         <section id="tab-serial" class="tab-page">
-  <div class="page-grid two-col">
-    <article class="card">
+  <div class="page-grid serial-console-layout">
+    <article class="card field-wide">
       <div class="card-head">
-        <div>
-          <div class="card-kicker">Raw command</div>
-          <h3>Console direto</h3>
-        </div>
-      </div>
-      <div class="field-grid">
-        <label class="field field-wide">
-          <span>Comando</span>
-          <input id="serialRawInput" type="text" placeholder="Ex.: U, V, FG 120, HG, YR, W 9">
-        </label>
-      </div>
-      <div class="inline-actions">
-        <button id="serialRawSend" class="app-btn primary">Enviar</button>
-      </div>
-      <div id="serialFeedback" class="note-panel">Pronto para enviar comandos depois da conexao.</div>
-    </article>
-
-    <article class="card">
-      <div class="card-head">
-        <div>
-          <div class="card-kicker">Traffic</div>
-          <h3>Monitor serial</h3>
+        <div class="section-headline">
+          <div>
+            <div class="card-kicker">Serial</div>
+            <h3>Monitor serial</h3>
+          </div>
+          <div id="serialFeedback" class="serial-connection-state">Desconectado</div>
         </div>
       </div>
       <div id="serialHistory" class="serial-monitor"></div>
+      <div class="serial-compose">
+        <label class="field field-wide serial-compose-field">
+          <span>Prompt</span>
+          <input id="serialRawInput" type="text" placeholder="Ex.: U, V, FG 120, HG, YR, W 9">
+        </label>
+        <button id="serialRawSend" class="app-btn primary">Enviar</button>
+      </div>
     </article>
   </div>
 </section>
@@ -602,7 +533,7 @@
   </div>
 
   <div class="modal fade" id="profileOptionsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content modal-glass">
         <div class="modal-header">
           <div class="section-headline modal-headline">
@@ -615,51 +546,19 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
         </div>
         <div class="modal-body">
-          <div class="profile-manager">
-            <aside class="profile-list-panel">
-              <div class="profile-toolbar">
-                <button id="profileCreateNew" class="app-btn primary shell-icon-btn" title="Criar novo perfil"><i class="bi bi-plus-lg"></i></button>
-                <button id="profileOptionOverwrite" class="app-btn secondary" title="Salvar por cima do perfil selecionado">Sobrescrever</button>
-                <button id="profileOptionRename" class="app-btn secondary" title="Renomear perfil">Renomear</button>
-                <button id="profileOptionOpenJson" class="app-btn secondary" title="Abrir editor JSON">JSON</button>
-                <button id="profileOptionDelete" class="app-btn shell-btn-danger" title="Excluir perfil">Excluir</button>
+          <div class="profile-manager-simple">
+            <div class="profile-manager-topbar">
+              <label class="field profile-create-field">
+                <span>Novo perfil da base conectada</span>
+                <input id="profileCreateName" type="text" maxlength="64" placeholder="meu-perfil">
+              </label>
+              <div class="profile-top-actions">
+                <button id="profileImportButton" class="app-btn" title="Importar perfil"><i class="bi bi-box-arrow-in-down"></i><span>Importar</span></button>
+                <button id="profileCreateNew" class="app-btn primary" title="Salvar configuracao atual como perfil"><i class="bi bi-plus-lg"></i><span>Salvar atual</span></button>
               </div>
-              <div class="field-grid">
-                <label class="field field-wide">
-                  <span>Novo perfil</span>
-                  <input id="profileCreateName" type="text" maxlength="64" placeholder="meu-perfil">
-                </label>
-              </div>
-              <div id="profileList" class="profile-list"></div>
-            </aside>
-
-            <section class="profile-detail-panel">
-              <div class="card shell-card">
-                <div class="card-head">
-                  <div>
-                    <div class="card-kicker">Perfil selecionado</div>
-                    <h3 id="profileOptionsCurrentName">Nenhum perfil selecionado</h3>
-                  </div>
-                </div>
-                <div id="profileOptionsHint" class="note-panel">Selecione um perfil para editar ou crie um novo a partir da base conectada.</div>
-              </div>
-
-              <div class="card shell-card">
-                <div class="card-head">
-                  <div>
-                    <div class="card-kicker">Ferramentas</div>
-                    <h3>Detalhes e nome</h3>
-                  </div>
-                </div>
-                <div class="field-grid">
-                  <label class="field field-wide">
-                    <span>Novo nome</span>
-                    <input id="profileRenameName" type="text" maxlength="64" placeholder="novo-nome">
-                  </label>
-                  <div id="profileMeta" class="note-stack"></div>
-                </div>
-              </div>
-            </section>
+            </div>
+            <div id="profileOptionsHint" class="note-panel"></div>
+            <div id="profileList" class="profile-list profile-list-compact"></div>
           </div>
         </div>
         <div class="modal-footer">
@@ -694,6 +593,44 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
           <button id="profileModalSave" type="button" class="btn btn-primary">Salvar perfil</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="windowSettingsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+      <div class="modal-content modal-glass">
+        <div class="modal-header">
+          <div>
+            <div class="mini-label">Janela</div>
+            <h5 class="modal-title mb-0">Configuracoes da janela</h5>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+        </div>
+        <div class="modal-body">
+          <div class="field-grid">
+            <label class="field field-wide">
+              <span>Tema</span>
+              <select id="windowThemeSelect">
+                <option value="default">Padrao</option>
+                <option value="light">Mais claro</option>
+                <option value="dark">Mais escuro</option>
+              </select>
+            </label>
+            <label class="field field-wide">
+              <span>Tamanho da fonte</span>
+              <select id="windowFontScaleSelect">
+                <option value="default">Padrao</option>
+                <option value="compact">Menor</option>
+                <option value="large">Maior</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="windowSettingsReset" type="button" class="btn btn-outline-secondary">Restaurar padrao</button>
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Fechar</button>
         </div>
       </div>
     </div>
@@ -785,6 +722,7 @@
                     <div class="inline-actions mb-3">
                       <button id="firmwareFeaturesInfo" class="app-btn secondary shell-icon-btn-wide"><i class="bi bi-question-lg me-2"></i>Recursos do firmware</button>
                     </div>
+                    <div class="note-panel mb-3">Clique em cada recurso para alternar entre exigir, proibir ou ignorar.</div>
                     <div id="firmwareFeatureFilters" class="filter-grid mb-3"></div>
                     <div class="field-grid two-col">
                       <label class="field">
@@ -795,7 +733,7 @@
                         <button id="firmwareFindBest" class="app-btn primary">Procurar firmware</button>
                       </div>
                     </div>
-                    <div id="firmwareRecommendationState" class="note-panel mt-3 mb-2">Selecione as funcoes desejadas para procurar o build mais compativel.</div>
+                    <div id="firmwareRecommendationState" class="note-panel mt-3 mb-2">Marque o que deve existir e o que nao pode existir para procurar o build mais compativel.</div>
                     <div id="firmwareDescription" class="note-panel"></div>
                   </div>
                 </div>
