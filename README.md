@@ -2,7 +2,8 @@
 
 Interface grafica para configuracao e manutencao de volantes baseados no ecossistema BR Wheel / DSW Wheel.
 
-<img width="1365" height="715" alt="image" src="https://github.com/user-attachments/assets/e9358383-726b-4067-b527-f4be48d527e3" />
+<img width="1365" height="716" alt="image" src="https://github.com/user-attachments/assets/758743ac-4486-4df9-ba6d-0e398fcd2f06" />
+
 
 ## O que faz
 
