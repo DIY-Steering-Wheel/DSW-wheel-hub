@@ -11,6 +11,7 @@
   module.state = {
     draft: null,
     timer: null,
+    sending: Promise.resolve(),
     brakePressureDraft: null
   };
 
@@ -116,40 +117,62 @@
     var minRange = window.BRWheelApp.byId("pedals" + cap(prefix) + "MinRange");
     var maxRange = window.BRWheelApp.byId("pedals" + cap(prefix) + "MaxRange");
 
-    function updateFromNumbers() {
+    function updateBound(input, bound, value) {
       ensureDraft();
-      syncPair(prefix, Number(minNumber.value), Number(maxNumber.value));
+      var minKey = prefix + "_min";
+      var maxKey = prefix + "_max";
+      var draft = Object.assign({}, module.state.draft);
+      var setting = bound === "min" ? minKey : maxKey;
+      if (!Number.isFinite(value)) {
+        input.value = draft[setting];
+        return;
+      }
+      draft[setting] = bound === "min"
+        ? Math.max(0, Math.min(Math.round(value), draft[maxKey]))
+        : Math.max(draft[minKey], Math.min(Math.round(value), currentAnalogLimit()));
+      module.state.draft = draft;
+      input.value = draft[setting];
+      renderDualRange(prefix, draft[minKey], draft[maxKey]);
+      queueSend();
     }
 
-    function updateFromRanges() {
-      ensureDraft();
-      syncPair(prefix, Number(minRange.value), Number(maxRange.value));
-    }
+    minNumber.onchange = function () { updateBound(this, "min", this.valueAsNumber); };
+    maxNumber.onchange = function () { updateBound(this, "max", this.valueAsNumber); };
+    minRange.oninput = function () { updateBound(this, "min", this.valueAsNumber); };
+    maxRange.oninput = function () { updateBound(this, "max", this.valueAsNumber); };
 
-    minNumber.oninput = updateFromNumbers;
-    maxNumber.oninput = updateFromNumbers;
-    minRange.oninput = updateFromRanges;
-    maxRange.oninput = updateFromRanges;
-  }
-
-  function syncPair(prefix, minValue, maxValue) {
-    var lower = Math.max(0, Math.min(minValue, maxValue));
-    var upper = Math.min(4095, Math.max(minValue, maxValue));
-    module.state.draft[prefix + "_min"] = lower;
-    module.state.draft[prefix + "_max"] = upper;
-    renderDualRange(prefix, lower, upper);
-    queueSend();
+    var shell = minRange.parentElement;
+    shell.addEventListener("pointerdown", function (event) {
+      if (event.target !== shell || event.button !== 0) {
+        return;
+      }
+      var track = shell.querySelector(".dual-range-track").getBoundingClientRect();
+      var fraction = Math.max(0, Math.min(1, (event.clientX - track.left) / track.width));
+      var value = Math.round(fraction * currentAnalogLimit());
+      var midpoint = (minRange.valueAsNumber + maxRange.valueAsNumber) / 2;
+      var bound = value <= midpoint ? "min" : "max";
+      var input = bound === "min" ? minRange : maxRange;
+      input.focus();
+      updateBound(input, bound, value);
+    });
   }
 
   function queueSend() {
     if (module.state.timer) {
       window.clearTimeout(module.state.timer);
     }
+    var draft = module.state.draft;
     module.state.timer = window.setTimeout(function () {
-      window.BRWheelApp.callApi("update_manual_calibration", [collectManual()]).then(function (result) {
-        if (result && result.ok) {
-          module.state.draft = null;
+      module.state.timer = null;
+      module.state.sending = module.state.sending.then(function () {
+        if (module.state.draft !== draft) {
+          return;
         }
+        return window.BRWheelApp.callApi("update_manual_calibration", [draft]).then(function (result) {
+          if (result && result.ok && module.state.draft === draft) {
+            module.state.draft = null;
+          }
+        });
       });
     }, 220);
   }
@@ -182,8 +205,8 @@
 
   function renderDualRange(prefix, minValue, maxValue) {
     var analogLimit = currentAnalogLimit();
-    var start = Math.max(0, Math.min(Number(minValue), Number(maxValue)));
-    var end = Math.min(analogLimit, Math.max(Number(minValue), Number(maxValue)));
+    var start = Math.max(0, Math.min(analogLimit, Number(minValue), Number(maxValue)));
+    var end = Math.max(start, Math.min(analogLimit, Math.max(Number(minValue), Number(maxValue))));
     var title = "pedals" + cap(prefix);
     var fill = window.BRWheelApp.byId(title + "Fill");
     var live = window.BRWheelApp.byId(title + "Live");
@@ -194,8 +217,8 @@
     window.BRWheelApp.byId(title + "MaxRange").max = String(analogLimit);
     window.BRWheelApp.idleSet(title + "Min", start);
     window.BRWheelApp.idleSet(title + "Max", end);
-    window.BRWheelApp.idleSet(title + "MinRange", start);
-    window.BRWheelApp.idleSet(title + "MaxRange", end);
+    window.BRWheelApp.byId(title + "MinRange").value = start;
+    window.BRWheelApp.byId(title + "MaxRange").value = end;
     window.BRWheelApp.setText(title + "RangeLabel", start + " - " + end, "");
 
     if (fill) {
@@ -217,19 +240,6 @@
       }
     }
     return 0;
-  }
-
-  function collectManual() {
-    return {
-      brake_min: Number(window.BRWheelApp.byId("pedalsBrakeMin").value),
-      brake_max: Number(window.BRWheelApp.byId("pedalsBrakeMax").value),
-      accel_min: Number(window.BRWheelApp.byId("pedalsAccelMin").value),
-      accel_max: Number(window.BRWheelApp.byId("pedalsAccelMax").value),
-      clutch_min: Number(window.BRWheelApp.byId("pedalsClutchMin").value),
-      clutch_max: Number(window.BRWheelApp.byId("pedalsClutchMax").value),
-      hbrake_min: Number(window.BRWheelApp.byId("pedalsHbrakeMin").value),
-      hbrake_max: Number(window.BRWheelApp.byId("pedalsHbrakeMax").value)
-    };
   }
 
   function cap(value) {

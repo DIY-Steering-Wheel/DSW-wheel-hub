@@ -1,9 +1,21 @@
 (function () {
   var module = {};
+  var renderedPrograms;
+  var programIcons = {
+    "DIView.exe": "DIView.png",
+    "DXTweak2.exe": "DXTweak2.png",
+    "fedit.exe": "fedit.png",
+    "WheelCheck.exe": "WheelCheck.png"
+  };
+  var wiringCategories = {
+    diagram: "Diagrama",
+    component: "Componente",
+    reference: "Referência"
+  };
   var wiringState = {
     selectedFile: "",
     zoom: 1,
-    imagesOnly: true,
+    type: "all",
     search: ""
   };
 
@@ -17,8 +29,6 @@
     };
 
     app.byId("connectionOpenWirings").onclick = function () {
-      ensureWiringSelection(app);
-      renderWiringModal(app);
       app.getModal("wiringModal").show();
     };
 
@@ -40,23 +50,20 @@
 
     app.byId("wiringZoomReset").onclick = function () {
       wiringState.zoom = 1;
-      renderWiringPreview(app);
+      renderWiringZoom(app);
     };
 
-    app.byId("wiringImagesOnly").onchange = function () {
-      wiringState.imagesOnly = !!this.checked;
-      ensureWiringSelection(app);
+    app.byId("wiringType").onchange = function () {
+      wiringState.type = this.value;
       renderWiringModal(app);
     };
 
     app.byId("wiringSearch").oninput = function () {
       wiringState.search = this.value || "";
-      ensureWiringSelection(app);
       renderWiringModal(app);
     };
 
     app.byId("wiringModal").addEventListener("show.bs.modal", function () {
-      ensureWiringSelection(app);
       renderWiringModal(app);
     });
   };
@@ -84,12 +91,7 @@
       app.clearChildren(app.byId("connectionDetails"));
     }
     renderTools(app);
-    app.byId("connectionOpenFirmware").disabled = !(app.state.staticData && app.state.staticData.firmware_catalog && app.state.staticData.firmware_catalog.length);
     app.byId("connectionOpenWirings").disabled = !(((app.state.staticData && app.state.staticData.wiring_files) || []).length);
-    if (isWiringModalOpen(app)) {
-      ensureWiringSelection(app);
-      renderWiringModal(app);
-    }
   };
 
   function renderDetails(snapshot, app) {
@@ -118,6 +120,10 @@
     var wrap = app.byId("connectionTools");
     var programs = (app.state.staticData && app.state.staticData.misc_programs) || [];
     var index;
+    if (programs === renderedPrograms) {
+      return;
+    }
+    renderedPrograms = programs;
     app.clearChildren(wrap);
     for (index = 0; index < programs.length; index += 1) {
       wrap.appendChild(buildToolCard(programs[index], app));
@@ -132,88 +138,79 @@
 
   function buildToolCard(tool, app) {
     var card = document.createElement("button");
+    var body = document.createElement("span");
     var title = document.createElement("strong");
     var desc = document.createElement("small");
+    var icon;
     card.type = "button";
-    card.className = "tool-card";
+    card.className = "tool-card program-tool-card";
+    if (Object.prototype.hasOwnProperty.call(programIcons, tool.file)) {
+      icon = document.createElement("img");
+      icon.className = "program-tool-icon";
+      icon.src = "assets/programs/" + programIcons[tool.file];
+      icon.alt = "";
+      card.appendChild(icon);
+    }
     title.textContent = tool.title;
     desc.textContent = tool.description;
-    card.appendChild(title);
-    card.appendChild(desc);
+    body.appendChild(title);
+    body.appendChild(desc);
+    card.appendChild(body);
     card.onclick = function () {
       app.callApi("launch_misc_program", [tool.file]);
     };
     return card;
   }
 
-  function isWiringModalOpen(app) {
-    var modal = app.byId("wiringModal");
-    return !!(modal && modal.classList.contains("show"));
+  function normalizeWiringSearch(value) {
+    return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   }
 
   function availableWirings(app) {
     var items = (app.state.staticData && app.state.staticData.wiring_files) || [];
-    if (wiringState.imagesOnly) {
-      items = items.filter(function (item) {
-        return item.preview_type === "image";
-      });
-    }
-    var query = (wiringState.search || "").trim().toLowerCase();
-    if (!query) {
-      return items;
-    }
+    var query = normalizeWiringSearch(wiringState.search.trim());
     return items.filter(function (item) {
-      return item.title.toLowerCase().indexOf(query) !== -1 || item.file.toLowerCase().indexOf(query) !== -1;
+      var filter = wiringState.type;
+      var matchesType = filter === "all" || (filter === "image" ? item.preview_type === "image" : item.category === filter);
+      return matchesType && normalizeWiringSearch(item.title + " " + item.file).includes(query);
     });
   }
 
   function currentWiring(app) {
-    var items = availableWirings(app);
-    var index;
-    for (index = 0; index < items.length; index += 1) {
-      if (items[index].file === wiringState.selectedFile) {
-        return items[index];
-      }
-    }
-    return items.length ? items[0] : null;
+    return availableWirings(app).find(function (item) { return item.file === wiringState.selectedFile; });
   }
 
-  function ensureWiringSelection(app) {
-    var items = availableWirings(app);
-    if (!items.length) {
-      wiringState.selectedFile = "";
-      return;
-    }
-    if (!currentWiring(app)) {
-      wiringState.selectedFile = items[0].file;
-    }
-    if (!wiringState.selectedFile) {
-      wiringState.selectedFile = items[0].file;
+  function selectWiring(item) {
+    var name = item ? item.file : "";
+    if (name !== wiringState.selectedFile) {
+      wiringState.selectedFile = name;
+      wiringState.zoom = 1;
     }
   }
 
   function updateZoom(delta, app) {
     wiringState.zoom = Math.max(0.5, Math.min(3, Number((wiringState.zoom + delta).toFixed(2))));
-    renderWiringPreview(app);
+    renderWiringZoom(app);
   }
 
   function renderWiringModal(app) {
-    window.BRWheelApp.idleCheck("wiringImagesOnly", wiringState.imagesOnly);
-    window.BRWheelApp.idleSet("wiringSearch", wiringState.search);
-    renderWiringList(app);
-    renderWiringPreview(app);
+    var items = availableWirings(app);
+    var selected = currentWiring(app) || items[0];
+    selectWiring(selected);
+    renderWiringList(items, app);
+    renderWiringPreview(selected, app);
   }
 
-  function renderWiringList(app) {
+  function renderWiringList(items, app) {
     var wrap = app.byId("wiringList");
-    var items = availableWirings(app);
     var index;
     var scrollTop = wrap ? wrap.scrollTop : 0;
+    app.setText("wiringFileCount", items.length + (items.length === 1 ? " arquivo" : " arquivos"), "");
     app.clearChildren(wrap);
     if (!items.length) {
       var empty = document.createElement("div");
       empty.className = "note-panel";
-      empty.textContent = "Nenhum diagrama foi encontrado na pasta wirings.";
+      empty.textContent = "Nenhum arquivo corresponde à busca.";
       wrap.appendChild(empty);
       return;
     }
@@ -230,85 +227,94 @@
     var button = document.createElement("button");
     var title = document.createElement("strong");
     var meta = document.createElement("small");
+    var format = item.extension.slice(1).toUpperCase();
     button.type = "button";
     button.className = "wiring-list-item" + (item.file === wiringState.selectedFile ? " active" : "");
     title.textContent = item.title;
-    meta.textContent = (item.extension || "").replace(".", "").toUpperCase() + (item.preview_available ? " - preview interno" : " - abrir externo");
-    if (item.extension === ".json") {
-      meta.textContent = "JSON - abrir externamente";
-    }
+    meta.textContent = wiringCategories[item.category] + " · " + format + (item.preview_available ? "" : " · Abertura externa");
+    button.setAttribute("aria-pressed", String(item.file === wiringState.selectedFile));
     button.appendChild(title);
     button.appendChild(meta);
     button.onclick = function () {
-      wiringState.selectedFile = item.file;
-      if (item.preview_type !== "image") {
-        wiringState.zoom = 1;
-      }
-      renderWiringModal(app);
+      selectWiring(item);
+      var buttons = app.byId("wiringList").querySelectorAll(".wiring-list-item");
+      buttons.forEach(function (node) {
+        node.classList.toggle("active", node === button);
+        node.setAttribute("aria-pressed", String(node === button));
+      });
+      renderWiringPreview(item, app);
     };
     return button;
   }
 
-  function renderWiringPreview(app) {
+  function renderWiringZoom(app) {
+    var image = app.byId("wiringPreview").querySelector("img");
+    app.byId("wiringZoomReset").textContent = Math.round(wiringState.zoom * 100) + "%";
+    if (image) {
+      image.style.width = Math.round(wiringState.zoom * 100) + "%";
+    }
+  }
+
+  function renderWiringPreview(selected, app) {
     var wrap = app.byId("wiringPreview");
     var title = app.byId("wiringPreviewTitle");
     var external = app.byId("wiringOpenExternal");
     var zoomIn = app.byId("wiringZoomIn");
     var zoomOut = app.byId("wiringZoomOut");
     var zoomReset = app.byId("wiringZoomReset");
-    var selected = currentWiring(app);
-    var shell;
-    var media;
-    var image;
-    var frame;
+    var isImage = !!selected && selected.preview_type === "image";
 
     app.clearChildren(wrap);
+    wrap.scrollTop = 0;
+    wrap.scrollLeft = 0;
+    external.disabled = !selected;
+    zoomIn.disabled = !isImage;
+    zoomOut.disabled = !isImage;
+    zoomReset.disabled = !isImage;
+    renderWiringZoom(app);
     if (!selected) {
       wrap.className = "wiring-preview-empty";
       wrap.textContent = "Selecione um arquivo na lista para visualizar o diagrama aqui.";
       title.textContent = "Selecione um diagrama";
-      external.disabled = true;
-      zoomIn.disabled = true;
-      zoomOut.disabled = true;
-      zoomReset.disabled = true;
-      zoomReset.textContent = "100%";
       return;
     }
 
     title.textContent = selected.title;
-    external.disabled = false;
-    zoomReset.textContent = Math.round(wiringState.zoom * 100) + "%";
-    zoomIn.disabled = selected.preview_type !== "image";
-    zoomOut.disabled = selected.preview_type !== "image";
-    zoomReset.disabled = selected.preview_type !== "image";
-
-    if (selected.preview_type === "image") {
+    if (isImage) {
       wrap.className = "wiring-preview-shell";
-      shell = document.createElement("div");
-      shell.className = "wiring-preview-media";
-      shell.style.transform = "scale(" + wiringState.zoom + ")";
-      image = document.createElement("img");
+      var image = document.createElement("img");
       image.src = selected.file_uri;
       image.alt = selected.title;
-      shell.appendChild(image);
-      wrap.appendChild(shell);
+      image.onerror = function () {
+        if (image.parentNode === wrap) {
+          wrap.className = "wiring-preview-message";
+          wrap.textContent = "Não foi possível carregar a imagem. Use Abrir externamente.";
+          zoomIn.disabled = zoomOut.disabled = zoomReset.disabled = true;
+        }
+      };
+      wrap.appendChild(image);
+      renderWiringZoom(app);
       return;
     }
 
     if (selected.preview_type === "pdf") {
       wrap.className = "wiring-preview-shell";
-      media = document.createElement("div");
-      media.className = "wiring-preview-media";
-      frame = document.createElement("iframe");
+      var frame = document.createElement("iframe");
       frame.src = selected.file_uri;
       frame.title = selected.title;
-      media.appendChild(frame);
-      wrap.appendChild(media);
+      wrap.appendChild(frame);
+      return;
+    }
+
+    if (selected.preview_type === "text") {
+      wrap.className = "wiring-preview-shell";
+      var content = document.createElement("pre");
+      content.textContent = selected.preview_text;
+      wrap.appendChild(content);
       return;
     }
 
     wrap.className = "wiring-preview-message";
-    wrap.innerHTML = "";
     wrap.appendChild(buildUnsupportedMessage(selected));
   }
 
@@ -316,8 +322,8 @@
     var box = document.createElement("div");
     var title = document.createElement("strong");
     var text = document.createElement("div");
-    title.textContent = "Sem preview interno para " + ((selected.extension || "").replace(".", "").toUpperCase() || "este formato") + ".";
-    text.textContent = "Use o botao \"Abrir externamente\" para abrir o arquivo no programa padrao do Windows.";
+    title.textContent = "Prévia indisponível para " + (selected.extension.slice(1).toUpperCase() || "este formato") + ".";
+    text.textContent = "Use Abrir externamente para abrir o arquivo no programa padrão do Windows.";
     box.appendChild(title);
     box.appendChild(text);
     return box;

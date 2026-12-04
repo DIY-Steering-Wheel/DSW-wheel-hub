@@ -9,10 +9,17 @@
       pollInFlight: false,
       booted: false,
       apiReady: false,
+      connecting: false,
+      autoConnectPending: true,
       profileSelection: "",
       firmwareUiStep: 1,
       firmwareMatches: [],
       firmwareSearch: null,
+      firmwareExternal: null,
+      firmwareExternalMessage: "",
+      firmwarePickerPending: false,
+      firmwareActionPending: "",
+      firmwareError: "",
       firmwareFilterState: {},
       windowSettings: {
         theme: "default",
@@ -90,10 +97,10 @@
     },
     "firmware-wizard": {
       title: "Wizard de firmware",
-      what: "Guia a captura das portas USB, a deteccao do bootloader e a escolha do firmware mais compativel com filtros obrigatorios e proibidos.",
+      what: "Guia a escolha da placa e do firmware, detecta o bootloader e mostra o resultado da gravação.",
       when: "Use ao gravar firmware em Pro Micro, Leonardo ou Micro com bootloader AVR109.",
       care: "Escolha a placa correta e nao desconecte a USB durante a gravacao.",
-      example: "Capture as portas atuais, marque o que o firmware deve ou nao deve ter, entre em bootloader e deixe o app detectar a nova porta automaticamente."
+      example: "Escolha a placa e a versão, clique em Gravar firmware e pressione RESET quando o assistente pedir."
     },
     "profiles-manager": {
       title: "Gerenciador de perfis",
@@ -286,10 +293,10 @@
     }
   }
 
-  function renderPortSelect(id, ports, activePort) {
+  function renderPortSelect(id, ports, activePort, lastPort) {
     var select = byId(id);
     var currentValue = select ? select.value : "";
-    var selectedValue = activePort || currentValue;
+    var selectedValue = activePort || currentValue || lastPort;
     var likelyPort = "";
     var hasSelectedValue = false;
     var index;
@@ -324,7 +331,7 @@
   }
 
   function renderPortSelects(snapshot) {
-    renderPortSelect("dockPortSelect", snapshot.ports, snapshot.connection.port);
+    renderPortSelect("dockPortSelect", snapshot.ports, snapshot.connection.port, snapshot.last_port);
   }
 
   function renderProfiles(snapshot) {
@@ -355,32 +362,6 @@
       select.value = "";
     }
     app.state.profileSelection = current;
-  }
-
-  function renderPortsPreview(ports) {
-    var wrap = byId("firmwarePortsPreview");
-    var index;
-    if (!wrap) {
-      return;
-    }
-
-    clearChildren(wrap);
-    if (!ports || !ports.length) {
-      wrap.textContent = "Nenhuma porta listada.";
-      return;
-    }
-
-    for (index = 0; index < ports.length; index += 1) {
-      var item = document.createElement("div");
-      var strong = document.createElement("strong");
-      var small = document.createElement("small");
-      item.className = "port-preview-item" + (ports[index].likely ? " likely" : "");
-      strong.textContent = ports[index].device;
-      small.textContent = text(ports[index].description || ports[index].product, "porta serial");
-      item.appendChild(strong);
-      item.appendChild(small);
-      wrap.appendChild(item);
-    }
   }
 
   function hasSelectedProfile() {
@@ -420,11 +401,7 @@
     args = args || [];
     if (!hasApi()) {
       feedback("Backend serial ainda nao ficou pronto no WebView.", "error");
-      return {
-        then: function (resolve) {
-          resolve({ ok: false, message: "api-unavailable" });
-        }
-      };
+      return Promise.resolve({ ok: false, message: "api-unavailable" });
     }
     try {
       return window.pywebview.api[method].apply(window.pywebview.api, args).then(
@@ -449,11 +426,7 @@
       );
     } catch (error) {
       feedback(String(error), "error");
-      return {
-        then: function (resolve) {
-          resolve({ ok: false, message: String(error) });
-        }
-      };
+      return Promise.resolve({ ok: false, message: String(error) });
     }
   }
 
@@ -502,8 +475,7 @@
     setText("dockStatus", snapshot.connected ? "Online" : "Offline", "");
 
     if (dockStatus) {
-      dockStatus.className = "badge";
-      addClass(dockStatus, snapshot.connected ? "text-bg-success" : "text-bg-secondary");
+      dockStatus.classList.toggle("is-online", Boolean(snapshot.connected));
     }
 
     if (!snapshot.connected || !(snapshot.capabilities && snapshot.capabilities.supports_save)) {
@@ -598,15 +570,11 @@
   function renderFirmwareFeatureFilters() {
     var wrap = byId("firmwareFeatureFilters");
     var options = app.state.staticData.firmware_feature_options || [];
-    var existing = document.querySelectorAll(".firmware-filter-chip");
     var index;
-    if (!wrap) {
+    if (!wrap || app.state.renderedFirmwareFeatures === options) {
       return;
     }
-
-    for (index = 0; index < existing.length; index += 1) {
-      app.state.firmwareFilterState[existing[index].getAttribute("data-flag")] = existing[index].getAttribute("data-mode") || "ignore";
-    }
+    app.state.renderedFirmwareFeatures = options;
 
     clearChildren(wrap);
     for (index = 0; index < options.length; index += 1) {
@@ -642,7 +610,7 @@
     var options = source && source.options ? source.options : [];
     var selected = source && source.selected ? source.selected : "promicro";
     var index;
-    if (!select) {
+    if (!select || (select.value === selected && select.options.length === options.length)) {
       return;
     }
 
@@ -712,7 +680,7 @@
   }
 
   function currentFirmwarePool() {
-    if (app.state.firmwareMatches.length) {
+    if (app.state.firmwareSearch) {
       return app.state.firmwareMatches;
     }
     return app.state.staticData.firmware_catalog || [];
@@ -729,6 +697,12 @@
     return null;
   }
 
+  function selectedFirmwareRecord() {
+    return byId("firmwareSourceSelect").value === "external"
+      ? app.state.firmwareExternal
+      : findFirmwareRecord(byId("firmwareSelect").value);
+  }
+
   function renderFirmwareSelect(preferredName) {
     var snapshot = app.state.snapshot || { flash_state: {} };
     var select = byId("firmwareSelect");
@@ -739,6 +713,13 @@
     if (!select) {
       return;
     }
+    if (app.state.renderedFirmwarePool === pool) {
+      if (preferredName) {
+        select.value = preferredName;
+      }
+      return;
+    }
+    app.state.renderedFirmwarePool = pool;
 
     if (preferredName) {
       selected = preferredName;
@@ -747,11 +728,7 @@
     }
 
     clearChildren(select);
-    if (!pool.length) {
-      appendOption(select, "", "Nenhum firmware encontrado", true);
-      renderFirmwareDescription(snapshot, null);
-      return;
-    }
+    appendOption(select, "", pool.length ? "Selecione uma versão" : "Nenhum firmware encontrado", true);
 
     for (index = 0; index < pool.length; index += 1) {
       var isSelected = pool[index].name === selected;
@@ -767,10 +744,10 @@
     }
 
     if (!matched) {
-      select.value = pool[0].name;
+      select.value = "";
     }
 
-    renderFirmwareDescription(snapshot, findFirmwareRecord(select.value) || pool[0]);
+    renderFirmwareDescription(snapshot, selectedFirmwareRecord());
   }
 
   function renderFirmwareDescription(snapshot, record) {
@@ -784,7 +761,7 @@
       return;
     }
 
-    if (!record) {
+    if (!record || record.external) {
       panel.textContent = "Escolha um firmware para ver os recursos.";
     } else {
       perfect = !record.missing_flags || !record.missing_flags.length;
@@ -798,23 +775,35 @@
     }
 
     if (recommendation) {
-      if (!record) {
-        recommendation.textContent = "Marque o que deve existir e o que nao pode existir para procurar o build mais compativel.";
+      if (!record || record.external) {
+        recommendation.textContent = app.state.firmwareSearch && !app.state.firmwareMatches.length
+          ? "Nenhuma versão encontrada. Revise os filtros e busque novamente."
+          : "Marque os recursos desejados para filtrar as versões.";
       } else if (record.excluded_flags && record.excluded_flags.length) {
         recommendation.textContent = "Nao existe resultado limpo para esse filtro. Este build ainda traz: " + joinFlagTitles(record.excluded_flags) + ".";
       } else if (record.missing_flags && record.missing_flags.length) {
         recommendation.textContent = "Nao existe combinacao perfeita para esse filtro. Este build cobre " + record.match_count + " recurso(s) e nao possui: " + joinFlagTitles(record.missing_flags) + ".";
       } else {
-        recommendation.textContent = "Build totalmente compativel com o filtro atual.";
+        recommendation.textContent = app.state.firmwareSearch
+          ? "Esta versão atende aos filtros atuais."
+          : "Use os filtros se quiser buscar uma versão por recurso.";
       }
     }
 
-    setText("firmwareSummaryPort", text(flash.bootloader_port, "Sem porta"), "Sem porta");
-    setText("firmwareSummaryFirmware", record ? record.code + " - " + record.folder : "Nenhum", "Nenhum");
-    setText("firmwareBootloaderPort", text(flash.bootloader_port, "Sem porta"), "Sem porta");
-    setText("firmwareBaselineCount", String((flash.baseline_ports || []).length), "0");
+    setText("firmwareSummaryPort", text(flash.bootloader_port, "A detectar"), "A detectar");
+    setText("firmwareSummaryFirmware", record ? (record.external ? record.name : record.code + " - " + record.folder) : "Nenhum", "Nenhum");
+    var review = byId("firmwareExternalReview");
+    var board = snapshot.firmware_board || app.state.staticData.firmware_board || {};
+    var target = (board.options || []).find(function (item) { return item.key === board.selected; });
+    setText("firmwareSummaryBoard", target ? target.title : "", "");
+    toggleHidden(review, !record || !record.external);
+    setText("firmwareExternalReview", "Arquivo externo. Confirme que ele foi compilado para " + (target ? target.title : "a placa selecionada") + ".", "");
     if (log) {
-      log.value = text(flash.last_log, "");
+      var hasLog = !!flash.last_log && ["flash-complete", "flash-error", "flash-timeout"].includes(flash.wizard_stage);
+      toggleHidden(byId("firmwareLogDetails"), !hasLog);
+      if (log.value !== (hasLog ? flash.last_log : "")) {
+        log.value = hasLog ? flash.last_log : "";
+      }
     }
   }
 
@@ -825,56 +814,33 @@
     }
     node.className = "wizard-step";
     addClass(node, state);
-  }
-
-  function stepReady(snapshot, step) {
-    var flash = snapshot.flash_state || {};
-    var record = findFirmwareRecord(byId("firmwareSelect").value);
-    if (step === 1) {
-      return true;
+    if (state === "is-current") {
+      node.setAttribute("aria-current", "step");
+    } else {
+      node.removeAttribute("aria-current");
     }
-    if (step === 2) {
-      return !!(flash.baseline_ports && flash.baseline_ports.length);
-    }
-    if (step === 3) {
-      return !!flash.detected_bootloader_port;
-    }
-    if (step === 4) {
-      return !!record;
-    }
-    return false;
   }
 
   function wizardNote(snapshot) {
     var flash = snapshot.flash_state || {};
-    if (flash.wizard_stage === "baseline-captured") {
-      return "Etapa 1 pronta. Agora pressione o botao vermelho da placa e avance para detectar o bootloader.";
-    }
-    if (flash.wizard_stage === "bootloader-detected") {
-      return "Bootloader encontrado. Agora procure o firmware mais compativel e avance.";
-    }
     if (flash.wizard_stage === "armed") {
-      return "Gravacao armada. Pressione o botao vermelho de novo. Quando o bootloader reaparecer, a gravacao comeca sozinha.";
+      var board = snapshot.firmware_board && snapshot.firmware_board.selected;
+      return (board === "promicro" ? "Pressione RESET duas vezes rapidamente no Pro Micro." :
+        "Pressione RESET na placa agora.") + " A gravação começa quando o bootloader aparecer.";
     }
     if (flash.wizard_stage === "flashing") {
-      return "Bootloader reapareceu e a gravacao esta em andamento.";
+      return "Gravando firmware em " + flash.bootloader_port + ". Mantenha o cabo USB conectado.";
     }
     if (flash.wizard_stage === "flash-complete") {
-      return "Firmware gravado com sucesso. Voce pode iniciar outra gravacao agora.";
+      return "Firmware gravado com sucesso.";
     }
-    if (flash.wizard_stage === "flash-error" || flash.wizard_stage === "flash-timeout") {
-      return "A gravacao falhou. Revise o log, volte etapas se necessario e tente novamente.";
+    if (app.state.firmwareError) {
+      return app.state.firmwareError;
     }
-    if (app.state.firmwareUiStep === 2) {
-      return "Entre no bootloader pelo botao vermelho e deixe o app capturar a nova porta.";
+    if (app.state.firmwareActionPending === "flash") {
+      return "Preparando a detecção da placa...";
     }
-    if (app.state.firmwareUiStep === 3) {
-      return "Selecione as funcoes desejadas para o firmware e compare os builds disponiveis.";
-    }
-    if (app.state.firmwareUiStep === 4) {
-      return "Na ultima etapa, o app fica armado esperando o bootloader reaparecer para gravar sozinho.";
-    }
-    return "Comece capturando as portas atuais.";
+    return "Confira a placa e o firmware. Clique em Gravar firmware e aguarde o pedido para pressionar RESET.";
   }
 
   function renderFirmwareFooter(snapshot) {
@@ -882,76 +848,51 @@
     var cancelButton = byId("firmwareCancel");
     var nextButton = byId("firmwareNextStep");
     var prevButton = byId("firmwarePrevStep");
-    var record = findFirmwareRecord(byId("firmwareSelect").value);
-    var hasSearch = !!app.state.firmwareSearch;
+    var record = selectedFirmwareRecord();
     var step = app.state.firmwareUiStep;
+    var busy = !!flash.busy || app.state.firmwarePickerPending || !!app.state.firmwareActionPending;
+    var complete = flash.wizard_stage === "flash-complete";
 
     if (!nextButton || !prevButton) {
       return;
     }
 
-    prevButton.disabled = step <= 1 || !!flash.busy;
-    if (cancelButton) {
-      cancelButton.disabled = !!flash.busy;
+    prevButton.disabled = step <= 1 || busy || complete;
+    cancelButton.disabled = busy;
+    cancelButton.textContent = complete || app.state.firmwareError ? "Fechar" : "Cancelar";
+    byId("firmwareClose").disabled = busy;
+    byId("firmwareBoardSelect").disabled = busy;
+    byId("firmwareFindBest").disabled = busy;
+    nextButton.disabled = busy || (step === 1 ? !byId("firmwareBoardSelect").value : !record);
+    nextButton.textContent = complete ? "Nova gravação" : "Continuar";
+    if (step === 3 && !complete) {
+      nextButton.textContent = flash.wizard_stage === "flashing" ? "Gravando..." :
+        (busy ? "Aguardando placa..." : (app.state.firmwareError ? "Tentar novamente" : "Gravar firmware"));
     }
-
-    if (flash.wizard_stage === "flash-complete") {
-      nextButton.textContent = "Nova gravacao";
-      nextButton.disabled = false;
-      return;
-    }
-
-    if (step === 1) {
-      nextButton.textContent = flash.baseline_ports && flash.baseline_ports.length ? "Avancar" : "Capturar e avancar";
-      nextButton.disabled = !!flash.busy;
-      return;
-    }
-    if (step === 2) {
-      nextButton.textContent = flash.detected_bootloader_port ? "Avancar" : "Detectar e avancar";
-      nextButton.disabled = !!flash.busy || !(flash.baseline_ports && flash.baseline_ports.length);
-      return;
-    }
-    if (step === 3) {
-      nextButton.textContent = hasSearch && record ? "Avancar" : "Procurar firmware";
-      nextButton.disabled = !!flash.busy;
-      return;
-    }
-
-    nextButton.textContent = flash.busy ? "Aguardando bootloader..." : "Armar gravacao";
-    nextButton.disabled = !!flash.busy || !flash.detected_bootloader_port || !record;
   }
 
   function renderFirmwareWizard(snapshot) {
     var flash = snapshot.flash_state || {};
-    var selectedRecord = findFirmwareRecord(byId("firmwareSelect").value);
-    var hasSearch = !!app.state.firmwareSearch;
-    var baselineDone = !!(flash.baseline_ports && flash.baseline_ports.length);
-    var detectedDone = !!flash.detected_bootloader_port;
+    var selectedRecord = selectedFirmwareRecord();
     var step = app.state.firmwareUiStep;
     var index;
 
-    if (step > 2 && !baselineDone) {
-      step = 1;
-    } else if (step > 3 && !detectedDone) {
-      step = 2;
-    } else if (step > 4 || (step === 4 && (!selectedRecord || !hasSearch))) {
-      step = hasSearch && selectedRecord ? 4 : (detectedDone ? 3 : (baselineDone ? 2 : 1));
-    }
-    app.state.firmwareUiStep = step;
-
-    for (index = 1; index <= 4; index += 1) {
+    for (index = 1; index <= 3; index += 1) {
       toggleHidden(byId("firmwarePage" + index), index !== step);
+      paintWizardStep("firmwareStep" + index, index < step || flash.wizard_stage === "flash-complete"
+        ? "is-done" : (index === step ? "is-current" : "is-waiting"));
     }
 
-    paintWizardStep("firmwareStep1", baselineDone ? "is-done" : (step === 1 ? "is-current" : "is-waiting"));
-    paintWizardStep("firmwareStep2", detectedDone ? "is-done" : (step === 2 ? "is-current" : "is-waiting"));
-    paintWizardStep("firmwareStep3", hasSearch && selectedRecord ? "is-done" : (step === 3 ? "is-current" : "is-waiting"));
-    paintWizardStep("firmwareStep4", flash.wizard_stage === "flash-complete" ? "is-done" : (step === 4 ? "is-current" : "is-waiting"));
-
-    setText("firmwareWizardNote", wizardNote(snapshot), "");
-    renderPortsPreview(snapshot.ports || []);
+    var note = byId("firmwareWizardNote");
+    var message = wizardNote(snapshot);
+    if (note.textContent !== message) {
+      note.textContent = message;
+    }
+    note.classList.toggle("error", !!app.state.firmwareError);
+    note.classList.toggle("success", flash.wizard_stage === "flash-complete");
     renderFirmwareDescription(snapshot, selectedRecord);
     renderFirmwareFooter(snapshot);
+    renderFirmwareSource();
   }
 
   function fillProfileOptions(snapshot) {
@@ -1172,81 +1113,72 @@
     };
   }
 
-  function openFirmwareWizard() {
+  function resetFirmwareSelection() {
     app.state.firmwareUiStep = 1;
     app.state.firmwareMatches = [];
     app.state.firmwareSearch = null;
-    renderFirmwareSelect("");
-    renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
+    app.state.firmwareExternal = null;
+    app.state.firmwareExternalMessage = "";
+    app.state.firmwareError = "";
+    byId("firmwareSourceSelect").value = "catalog";
+    byId("firmwareSelect").value = "";
+    byId("firmwareLogDetails").open = false;
+  }
+
+  function renderFirmwareSource() {
+    var externalMode = byId("firmwareSourceSelect").value === "external";
+    var record = app.state.firmwareExternal;
+    var selection = byId("firmwareExternalSelection");
+    var message = app.state.firmwareExternalMessage;
+    toggleHidden(byId("firmwareExternalPanel"), !externalMode);
+    toggleHidden(byId("firmwareCatalogPanel"), externalMode);
+    var busy = app.state.firmwarePickerPending || !!app.state.firmwareActionPending;
+    byId("firmwarePickExternal").disabled = busy;
+    byId("firmwareSourceSelect").disabled = busy;
+    byId("firmwareSelect").disabled = busy;
+    selection.classList.toggle("error", !!message);
+    selection.classList.toggle("success", !!record && !message);
+    setText("firmwareExternalSelection", message ||
+      (record ? "Selecionado: " + record.name : "Selecione um arquivo Intel HEX para a placa escolhida."), "");
   }
 
   function advanceFirmwareWizard() {
     var snapshot = app.state.snapshot || { flash_state: {} };
     var flash = snapshot.flash_state || {};
     var step = app.state.firmwareUiStep;
-    var selectedRecord = findFirmwareRecord(byId("firmwareSelect").value);
+    var selectedRecord = selectedFirmwareRecord();
 
     if (flash.wizard_stage === "flash-complete") {
-      callApi("reset_flash_wizard").then(function () {
-        app.state.firmwareUiStep = 1;
-        app.state.firmwareMatches = [];
-        app.state.firmwareSearch = null;
+      callApi("reset_flash_wizard").then(function (result) {
+        if (!result || !result.ok) {
+          return;
+        }
+        resetFirmwareSelection();
         renderFirmwareSelect("");
         renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
       });
       return;
     }
 
-    if (step === 1) {
-      if (flash.baseline_ports && flash.baseline_ports.length) {
-        app.state.firmwareUiStep = 2;
-        renderFirmwareWizard(snapshot);
-      } else {
-        callApi("capture_bootloader_baseline").then(function (result) {
-          if (result && result.ok) {
-            app.state.firmwareUiStep = 2;
-            renderFirmwareWizard(app.state.snapshot || snapshot);
-          }
-        });
-      }
+    if (step < 3) {
+      app.state.firmwareUiStep += 1;
+      app.state.firmwareError = "";
+      renderFirmwareWizard(snapshot);
       return;
     }
 
-    if (step === 2) {
-      if (flash.detected_bootloader_port) {
-        app.state.firmwareUiStep = 3;
-        renderFirmwareWizard(snapshot);
-      } else {
-        callApi("detect_bootloader_port").then(function (result) {
-          if (result && result.ok) {
-            app.state.firmwareUiStep = 3;
-            renderFirmwareWizard(app.state.snapshot || snapshot);
-          }
-        });
-      }
-      return;
-    }
-
-    if (step === 3) {
-      if (app.state.firmwareSearch && selectedRecord) {
-        app.state.firmwareUiStep = 4;
-        renderFirmwareWizard(snapshot);
-      } else {
-        callApi("recommend_firmwares", [selectedFirmwareFilters()]).then(function (result) {
-          app.state.firmwareMatches = result && result.matches ? result.matches : [];
-          app.state.firmwareSearch = result || null;
-          renderFirmwareSelect(result && result.best ? result.best.name : "");
-          if (result && result.best) {
-            app.state.firmwareUiStep = 4;
-          }
-          renderFirmwareWizard(app.state.snapshot || snapshot);
-        });
-      }
-      return;
-    }
-
-    if (step === 4 && selectedRecord) {
-      callApi("arm_and_flash_firmware", [selectedRecord.name]);
+    if (selectedRecord) {
+      clearEepromAutosave();
+      app.state.firmwareError = "";
+      app.state.firmwareActionPending = "flash";
+      byId("firmwareLogDetails").open = false;
+      renderFirmwareWizard(snapshot);
+      callApi("arm_and_flash_firmware", [selectedRecord.name, !!selectedRecord.external]).then(function (result) {
+        app.state.firmwareActionPending = "";
+        app.state.firmwareError = result && !result.ok ? result.message : "";
+        byId("firmwareLogDetails").open = !!app.state.firmwareError;
+        renderFirmwareWizard(app.state.snapshot || snapshot);
+      });
     }
   }
 
@@ -1256,34 +1188,51 @@
       return;
     }
     app.state.firmwareUiStep -= 1;
+    app.state.firmwareError = "";
     renderFirmwareWizard(snapshot);
   }
 
   function cancelFirmwareWizard() {
-    callApi("reset_flash_wizard").then(function () {
-      app.state.firmwareUiStep = 1;
-      app.state.firmwareMatches = [];
-      app.state.firmwareSearch = null;
-      getModal("firmwareModal").hide();
+    callApi("reset_flash_wizard").then(function (result) {
+      if (result && result.ok) {
+        resetFirmwareSelection();
+        getModal("firmwareModal").hide();
+      }
     });
   }
 
   function bindFirmwareModal() {
-    byId("firmwareFindBest").onclick = function () {
-      callApi("recommend_firmwares", [selectedFirmwareFilters()]).then(function (result) {
-        app.state.firmwareMatches = result && result.matches ? result.matches : [];
-        app.state.firmwareSearch = result || null;
-        renderFirmwareSelect(result && result.best ? result.best.name : "");
+    byId("firmwareSourceSelect").onchange = function () {
+      renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
+    };
+
+    byId("firmwarePickExternal").onclick = function () {
+      app.state.firmwarePickerPending = true;
+      app.state.firmwareExternalMessage = "";
+      renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
+      callApi("pick_external_firmware").then(function (result) {
+        app.state.firmwarePickerPending = false;
+        if (result && result.ok) {
+          app.state.firmwareExternal = result.firmware;
+        } else if (result && !result.cancelled) {
+          app.state.firmwareExternalMessage = result.message + (app.state.firmwareExternal
+            ? " Seleção mantida: " + app.state.firmwareExternal.name + "." : "");
+        }
         renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
       });
     };
 
-    byId("firmwareCaptureBaseline").onclick = function () {
-      callApi("capture_bootloader_baseline");
-    };
-
-    byId("firmwareDetectBootloader").onclick = function () {
-      callApi("detect_bootloader_port");
+    byId("firmwareFindBest").onclick = function () {
+      app.state.firmwareActionPending = "search";
+      renderFirmwareWizard(app.state.snapshot || {});
+      callApi("recommend_firmwares", [selectedFirmwareFilters()]).then(function (result) {
+        app.state.firmwareActionPending = "";
+        app.state.firmwareMatches = result && result.matches ? result.matches : [];
+        app.state.firmwareSearch = result || null;
+        byId("firmwareSelect").value = "";
+        renderFirmwareSelect(result && result.best ? result.best.name : "");
+        renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
+      });
     };
 
     byId("firmwareSelect").onchange = function () {
@@ -1291,35 +1240,52 @@
       renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
     };
     byId("firmwareFeaturesInfo").onclick = function () {
-      renderFirmwareFeatureInfo();
-      getModal("firmwareFeatureInfoModal").show();
+      var wizard = byId("firmwareModal");
+      var featureInfo = byId("firmwareFeatureInfoModal");
+      featureInfo.addEventListener("hidden.bs.modal", function () {
+        getModal("firmwareModal").show();
+      }, { once: true });
+      wizard.addEventListener("hidden.bs.modal", function () {
+        renderFirmwareFeatureInfo();
+        getModal("firmwareFeatureInfoModal").show();
+      }, { once: true });
+      getModal("firmwareModal").hide();
     };
     byId("firmwareExplainInput").oninput = renderFirmwareFeatureInfo;
 
     byId("firmwareBoardSelect").onchange = function () {
-      app.state.firmwareMatches = [];
-      app.state.firmwareSearch = null;
+      var selectedBoard = this.value;
+      resetFirmwareSelection();
       app.state.firmwareFilterState = {};
-      callApi("set_firmware_board", [this.value]).then(function () {
-        if (!hasApi()) {
-          return;
+      app.state.firmwareActionPending = "board";
+      renderFirmwareWizard(app.state.snapshot || {});
+      callApi("set_firmware_board", [selectedBoard]).then(function (result) {
+        if (result && result.ok) {
+          return window.pywebview.api.get_static_data();
         }
-        window.pywebview.api.get_static_data().then(function (staticData) {
+      }).then(function (staticData) {
+        if (staticData) {
           app.state.staticData = staticData || app.state.staticData;
           renderFirmwareFeatureFilters();
           renderFirmwareBoardSelect(app.state.snapshot || {});
           renderFirmwareSelect("");
-          renderFirmwareWizard(app.state.snapshot || { flash_state: {} });
-        });
+        }
+      }).catch(function (error) {
+        feedback(String(error), "error");
+      }).finally(function () {
+        app.state.firmwareActionPending = "";
+        renderFirmwareWizard(app.state.snapshot || {});
       });
     };
 
     byId("firmwarePrevStep").onclick = retreatFirmwareWizard;
     byId("firmwareCancel").onclick = cancelFirmwareWizard;
+    byId("firmwareClose").onclick = cancelFirmwareWizard;
     byId("firmwareNextStep").onclick = advanceFirmwareWizard;
 
     byId("firmwareModal").addEventListener("show.bs.modal", function () {
-      openFirmwareWizard();
+      app.state.autoConnectPending = false;
+      renderFirmwareWizard(app.state.snapshot || {});
     });
   }
 
@@ -1350,22 +1316,22 @@
   }
 
   function bindDock() {
+    byId("connectionWait").addEventListener("cancel", function (event) {
+      event.preventDefault();
+    });
     byId("dockRefreshPorts").onclick = function () {
       callApi("refresh_ports");
     };
 
     byId("dockConnectToggle").onclick = function () {
+      app.state.autoConnectPending = false;
       if (app.state.snapshot && app.state.snapshot.connected) {
         callApi("disconnect").then(function () {
           activateTab("connection");
         });
         return;
       }
-      callApi("connect", [byId("dockPortSelect").value]).then(function (result) {
-        if (result && result.ok) {
-          activateTab("wheel");
-        }
-      });
+      connectPort(byId("dockPortSelect").value);
     };
 
     byId("dockSaveEeprom").onclick = function () {
@@ -1386,6 +1352,36 @@
         callApi("apply_profile", [this.value]);
       }
     };
+  }
+
+  function connectPort(port) {
+    if (!port || app.state.connecting) {
+      return;
+    }
+    var dialog = byId("connectionWait");
+    app.state.connecting = true;
+    setText("connectionWaitPort", port, "");
+    dialog.showModal();
+    return callApi("connect", [port]).then(function (result) {
+      if (result && result.ok) {
+        activateTab("wheel");
+      }
+    }).finally(function () {
+      app.state.connecting = false;
+      dialog.close();
+    });
+  }
+
+  function tryLastPort() {
+    var snapshot = app.state.snapshot;
+    if (!app.state.autoConnectPending || !snapshot || snapshot.connected || !snapshot.last_port ||
+        document.querySelector(".modal.show") || !snapshot.ports.some(function (port) {
+          return port.device === snapshot.last_port;
+        })) {
+      return;
+    }
+    app.state.autoConnectPending = false;
+    return connectPort(snapshot.last_port);
   }
 
   function renderFirmwareFeatureInfo() {
@@ -1550,7 +1546,7 @@
       app.state.apiReady = true;
       render(snapshot);
       return callApi("refresh_ports");
-    }).then(scheduleNextSnapshotPoll);
+    }).then(tryLastPort).finally(scheduleNextSnapshotPoll);
   }
 
   function currentPollIntervalMs() {
@@ -1578,7 +1574,7 @@
       scheduleNextSnapshotPoll();
       return;
     }
-    if (app.state.pollInFlight) {
+    if (app.state.pollInFlight || app.state.connecting) {
       scheduleNextSnapshotPoll();
       return;
     }
@@ -1586,6 +1582,7 @@
     window.pywebview.api.get_snapshot().then(
       function (snapshot) {
         render(snapshot);
+        return tryLastPort();
       },
       function (error) {
         feedback(String(error), "error");

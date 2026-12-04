@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DSW Wheel Hub</title>
+  <link rel="icon" href="assets/dsw-wheel-hub.png">
   <link rel="stylesheet" href="../bootstrap-5.3.0-dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="../bootstrap-icons-1.13.1/bootstrap-icons.css">
   <link rel="stylesheet" href="../ui/styles/base.css">
@@ -11,14 +12,18 @@
 <body>
   <div class="shell">
     <aside class="shell-sidebar">
-      <nav class="nav flex-column nav-pills gap-2 sidebar-nav">
-        <button class="nav-tab btn active" data-tab="connection"><i class="bi bi-usb-symbol"></i><span>Lobby</span></button>
-        <button class="nav-tab btn" data-tab="about"><i class="bi bi-shield-check"></i><span>About</span></button>
-        <button class="nav-tab btn is-locked" data-tab="wheel" disabled><i class="bi bi-disc"></i><span>Basico</span></button>
-        <button class="nav-tab btn is-locked" data-tab="ffb" disabled><i class="bi bi-lightning-charge"></i><span>Force Feedback</span></button>
-        <button class="nav-tab btn is-locked" data-tab="pedals" disabled><i class="bi bi-sliders2-vertical"></i><span>Pedais</span></button>
-        <button class="nav-tab btn is-locked is-hidden" data-tab="shifter" disabled><i class="bi bi-grid-3x3-gap"></i><span>Cambio XY</span></button>
-        <button class="nav-tab btn is-locked" data-tab="serial" disabled><i class="bi bi-terminal"></i><span>Serial</span></button>
+      <div class="sidebar-brand">
+        <img class="sidebar-brand-icon" src="assets/dsw-wheel-hub.png" alt="">
+        <span>DSW Wheel Hub</span>
+      </div>
+      <nav class="nav flex-column sidebar-nav" aria-label="Seções do aplicativo">
+        <button class="nav-tab btn active" data-tab="connection"><img class="nav-icon" src="assets/tabler/usb.svg" alt=""><span>Lobby</span></button>
+        <button class="nav-tab btn" data-tab="about"><img class="nav-icon" src="assets/tabler/info-circle.svg" alt=""><span>About</span></button>
+        <button class="nav-tab btn is-locked" data-tab="wheel" disabled><img class="nav-icon" src="assets/tabler/steering-wheel.svg" alt=""><span>Básico</span></button>
+        <button class="nav-tab btn is-locked" data-tab="ffb" disabled><img class="nav-icon" src="assets/tabler/bolt.svg" alt=""><span>Force Feedback</span></button>
+        <button class="nav-tab btn is-locked" data-tab="pedals" disabled><img class="nav-icon" src="assets/tabler/adjustments-horizontal.svg" alt=""><span>Pedais</span></button>
+        <button class="nav-tab btn is-locked is-hidden" data-tab="shifter" disabled><img class="nav-icon" src="assets/tabler/manual-gearbox.svg" alt=""><span>Câmbio XY</span></button>
+        <button class="nav-tab btn is-locked" data-tab="serial" disabled><img class="nav-icon" src="assets/tabler/terminal-2.svg" alt=""><span>Serial</span></button>
       </nav>
     </aside>
 
@@ -35,15 +40,15 @@
 
     </main>
 
-    <footer class="dock-bar glass-card">
+    <footer class="dock-bar">
       <div class="dock-group dock-group-left">
-        <select id="dockPortSelect" class="form-select form-select-sm"></select>
-        <button id="dockRefreshPorts" class="btn btn-sm btn-outline-light shell-btn" title="Atualizar portas"><i class="bi bi-arrow-repeat"></i></button>
+        <select id="dockPortSelect" class="form-select form-select-sm" aria-label="Porta serial"></select>
+        <button id="dockRefreshPorts" class="btn btn-sm shell-btn shell-icon-btn" title="Atualizar portas"><i class="bi bi-arrow-repeat"></i></button>
         <button id="dockConnectToggle" class="btn btn-sm shell-btn shell-btn-primary">Conectar</button>
       </div>
 
       <div class="dock-group dock-group-center">
-        <span id="dockStatus" class="badge text-bg-secondary">Offline</span>
+        <span id="dockStatus" class="badge">Offline</span>
         <span class="dock-stat"><small>TX</small><strong id="dockTx">0%</strong></span>
         <span class="dock-stat"><small>RX</small><strong id="dockRx">0%</strong></span>
         <span class="dock-stat"><small>CMD</small><strong id="dockCmd">0</strong></span>
@@ -51,11 +56,21 @@
       </div>
 
       <div class="dock-group dock-group-right">
-        <select id="dockProfileSelect" class="form-select form-select-sm"></select>
+        <select id="dockProfileSelect" class="form-select form-select-sm" aria-label="Perfil de configuração"></select>
         <button id="dockProfileEdit" class="btn btn-sm shell-btn shell-icon-btn" title="Opcoes de perfil"><i class="bi bi-gear"></i></button>
       </div>
     </footer>
   </div>
+
+  <dialog id="connectionWait" class="connection-wait" aria-labelledby="connectionWaitTitle">
+    <div class="connection-wait-content" role="status">
+      <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+      <div>
+        <strong id="connectionWaitTitle">Aguardando o dispositivo responder</strong>
+        <div id="connectionWaitPort"></div>
+      </div>
+    </div>
+  </dialog>
 
   <div class="modal fade" id="profileOptionsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -129,7 +144,7 @@
         <div class="modal-header">
           <div>
             <div class="mini-label">Janela</div>
-            <h5 class="modal-title mb-0">Configuracoes da janela</h5>
+            <h5 class="modal-title mb-0">Configurações da janela</h5>
           </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
         </div>
@@ -138,15 +153,15 @@
             <label class="field field-wide">
               <span>Tema</span>
               <select id="windowThemeSelect">
-                <option value="default">Padrao</option>
-                <option value="light">Mais claro</option>
+                <option value="default">Escuro (padrão)</option>
+                <option value="light">Claro</option>
                 <option value="dark">Mais escuro</option>
               </select>
             </label>
             <label class="field field-wide">
               <span>Tamanho da fonte</span>
               <select id="windowFontScaleSelect">
-                <option value="default">Padrao</option>
+                <option value="default">Padrão</option>
                 <option value="compact">Menor</option>
                 <option value="large">Maior</option>
               </select>
@@ -154,7 +169,7 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button id="windowSettingsReset" type="button" class="btn btn-outline-secondary">Restaurar padrao</button>
+          <button id="windowSettingsReset" type="button" class="btn btn-outline-secondary">Restaurar padrão</button>
           <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Fechar</button>
         </div>
       </div>
@@ -167,47 +182,30 @@
         <div class="modal-header">
           <div class="section-headline modal-headline">
             <div>
-              <div class="mini-label">Firmware</div>
-              <h5 class="modal-title mb-0">Wizard de gravacao por bootloader</h5>
+              <h5 class="modal-title mb-0" id="firmwareTitle">Gravar firmware</h5>
             </div>
             <button type="button" class="app-btn secondary shell-icon-btn help-trigger" data-help-key="firmware-wizard" title="Ajuda do firmware"><i class="bi bi-question-lg"></i></button>
           </div>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+          <button id="firmwareClose" type="button" class="btn-close" aria-label="Fechar"></button>
         </div>
         <div class="modal-body">
-          <div class="row g-3">
-            <div class="col-lg-4">
-              <div class="card shell-card h-100">
-                <div class="card-body">
-                  <div class="mini-label mb-2">Etapas</div>
-                  <div class="wizard-steps">
-                    <div id="firmwareStep1" class="wizard-step"><span>1</span><div><strong>Capturar portas</strong><small>Memorize o estado atual da USB.</small></div></div>
-                    <div id="firmwareStep2" class="wizard-step"><span>2</span><div><strong>Detectar bootloader</strong><small>Aperte o botao vermelho e avance.</small></div></div>
-                    <div id="firmwareStep3" class="wizard-step"><span>3</span><div><strong>Procurar firmware</strong><small>Escolha recursos e deixe o app comparar.</small></div></div>
-                    <div id="firmwareStep4" class="wizard-step"><span>4</span><div><strong>Armar gravacao</strong><small>O segundo toque no botao vermelho dispara o envio.</small></div></div>
-                  </div>
-                  <div id="firmwareWizardNote" class="note-panel mt-3">Comece capturando as portas atuais.</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="col-lg-8">
+          <ol class="wizard-steps" aria-label="Etapas da gravação">
+            <li id="firmwareStep1" class="wizard-step"><span>1</span> Placa</li>
+            <li id="firmwareStep2" class="wizard-step"><span>2</span> Firmware</li>
+            <li id="firmwareStep3" class="wizard-step"><span>3</span> Gravação</li>
+          </ol>
+          <div class="firmware-pages">
               <div id="firmwarePage1" class="wizard-page">
                 <div class="card shell-card">
                   <div class="card-body">
-                    <div class="mini-label mb-2">Etapa 1</div>
-                    <h3 class="wizard-title">Escolha da placa e captura USB</h3>
-                    <div class="field-grid mb-3">
+                    <h3 class="wizard-title">Qual placa você vai gravar?</h3>
+                    <div class="field-grid">
                       <label class="field field-wide">
-                        <span>Qual Arduino sera gravado</span>
+                        <span>Modelo da placa</span>
                         <select id="firmwareBoardSelect" class="form-select"></select>
                       </label>
                     </div>
-                    <button id="firmwareCaptureBaseline" class="app-btn primary">Capturar portas atuais</button>
-                    <div class="port-list-shell mt-3">
-                      <div class="mini-label mb-2">Portas vistas agora</div>
-                      <div id="firmwarePortsPreview" class="port-preview-list"></div>
-                    </div>
+                    <p class="wizard-hint">Mantenha a placa conectada por USB. Você vai pressionar RESET na última etapa, quando o assistente pedir.</p>
                   </div>
                 </div>
               </div>
@@ -215,25 +213,37 @@
               <div id="firmwarePage2" class="wizard-page is-hidden">
                 <div class="card shell-card">
                   <div class="card-body">
-                    <div class="mini-label mb-2">Etapa 2</div>
-                    <h3 class="wizard-title">Deteccao do bootloader</h3>
-                    <ol class="tutorial-list">
-                      <li>Deixe este modal aberto.</li>
-                      <li>Aperte o botao vermelho da placa para entrar em bootloader.</li>
-                      <li>Clique em detectar para o app procurar a nova porta.</li>
-                    </ol>
-                    <div class="inline-actions">
-                      <button id="firmwareDetectBootloader" class="app-btn primary">Detectar bootloader agora</button>
+                    <h3 class="wizard-title">Escolher firmware</h3>
+                    <label class="field mb-3">
+                      <span>Origem do firmware</span>
+                      <select id="firmwareSourceSelect">
+                        <option value="catalog">Catálogo integrado</option>
+                        <option value="external">Arquivo externo (.hex)</option>
+                      </select>
+                    </label>
+                    <div id="firmwareExternalPanel" class="field-grid is-hidden">
+                      <div class="inline-actions">
+                        <button id="firmwarePickExternal" type="button" class="app-btn primary"><i class="bi bi-folder2-open me-2"></i>Selecionar arquivo .hex</button>
+                      </div>
+                      <div id="firmwareExternalSelection" class="note-panel" role="status">Selecione um arquivo Intel HEX para a placa escolhida.</div>
                     </div>
-                    <div class="metric-grid mt-3">
-                      <div class="metric-box">
-                        <span>Porta do bootloader</span>
-                        <strong id="firmwareBootloaderPort">Sem porta</strong>
+                    <div id="firmwareCatalogPanel">
+                      <div class="inline-actions mb-3">
+                        <button id="firmwareFeaturesInfo" class="app-btn secondary shell-icon-btn-wide"><i class="bi bi-question-lg me-2"></i>Recursos do firmware</button>
                       </div>
-                      <div class="metric-box">
-                        <span>Portas de referencia</span>
-                        <strong id="firmwareBaselineCount">0</strong>
+                      <div class="note-panel mb-3">Clique em cada recurso para alternar entre exigir, proibir ou ignorar.</div>
+                      <div id="firmwareFeatureFilters" class="filter-grid mb-3"></div>
+                      <div class="field-grid two-col">
+                        <label class="field">
+                          <span>Versão do firmware</span>
+                          <select id="firmwareSelect" class="form-select"></select>
+                        </label>
+                        <div class="inline-actions align-end">
+                          <button id="firmwareFindBest" class="app-btn">Buscar no catálogo</button>
+                        </div>
                       </div>
+                      <div id="firmwareRecommendationState" class="note-panel mt-3 mb-2">Marque o que deve existir e o que nao pode existir para procurar o build mais compativel.</div>
+                      <div id="firmwareDescription" class="note-panel"></div>
                     </div>
                   </div>
                 </div>
@@ -242,54 +252,36 @@
               <div id="firmwarePage3" class="wizard-page is-hidden">
                 <div class="card shell-card">
                   <div class="card-body">
-                    <div class="mini-label mb-2">Etapa 3</div>
-                    <h3 class="wizard-title">Busca do firmware mais compativel</h3>
-                    <div class="inline-actions mb-3">
-                      <button id="firmwareFeaturesInfo" class="app-btn secondary shell-icon-btn-wide"><i class="bi bi-question-lg me-2"></i>Recursos do firmware</button>
-                    </div>
-                    <div class="note-panel mb-3">Clique em cada recurso para alternar entre exigir, proibir ou ignorar.</div>
-                    <div id="firmwareFeatureFilters" class="filter-grid mb-3"></div>
-                    <div class="field-grid two-col">
-                      <label class="field">
-                        <span>Melhor sugestao encontrada</span>
-                        <select id="firmwareSelect" class="form-select"></select>
-                      </label>
-                      <div class="inline-actions align-end">
-                        <button id="firmwareFindBest" class="app-btn primary">Procurar firmware</button>
-                      </div>
-                    </div>
-                    <div id="firmwareRecommendationState" class="note-panel mt-3 mb-2">Marque o que deve existir e o que nao pode existir para procurar o build mais compativel.</div>
-                    <div id="firmwareDescription" class="note-panel"></div>
-                  </div>
-                </div>
-              </div>
-
-              <div id="firmwarePage4" class="wizard-page is-hidden">
-                <div class="card shell-card">
-                  <div class="card-body">
-                    <div class="mini-label mb-2">Etapa 4</div>
-                    <h3 class="wizard-title">Armar gravacao automatica</h3>
+                    <h3 class="wizard-title">Revisar e gravar</h3>
                     <div class="metric-grid mb-3">
                       <div class="metric-box">
-                        <span>Porta preparada</span>
-                        <strong id="firmwareSummaryPort">Sem porta</strong>
+                        <span>Placa</span>
+                        <strong id="firmwareSummaryBoard"></strong>
                       </div>
                       <div class="metric-box">
                         <span>Firmware selecionado</span>
                         <strong id="firmwareSummaryFirmware">Nenhum</strong>
                       </div>
+                      <div class="metric-box">
+                        <span>Porta do bootloader</span>
+                        <strong id="firmwareSummaryPort">A detectar</strong>
+                      </div>
                     </div>
-                    <textarea id="firmwareFlashLog" class="form-control profile-json" readonly></textarea>
+                    <div id="firmwareExternalReview" class="note-panel mb-3 is-hidden"></div>
+                    <div id="firmwareWizardNote" class="note-panel" role="status"></div>
+                    <details id="firmwareLogDetails" class="wizard-log is-hidden">
+                      <summary>Log da gravação</summary>
+                      <textarea id="firmwareFlashLog" class="form-control profile-json" aria-label="Log da gravação" readonly></textarea>
+                    </details>
                   </div>
                 </div>
               </div>
-            </div>
           </div>
         </div>
         <div class="modal-footer wizard-footer">
-          <button id="firmwarePrevStep" type="button" class="btn btn-outline-secondary">Retroceder</button>
+          <button id="firmwarePrevStep" type="button" class="btn btn-outline-secondary">Voltar</button>
           <button id="firmwareCancel" type="button" class="btn btn-outline-secondary">Cancelar</button>
-          <button id="firmwareNextStep" type="button" class="btn btn-primary">Avancar</button>
+          <button id="firmwareNextStep" type="button" class="btn btn-primary">Continuar</button>
         </div>
       </div>
     </div>
@@ -407,19 +399,22 @@
             <aside class="wiring-list-panel">
               <div class="wiring-toolbar">
                 <div>
-                  <div class="card-kicker">Diagramas</div>
+                    <div id="wiringFileCount" class="card-kicker"></div>
                   <h3 class="wiring-modal-title">Arquivos disponiveis</h3>
                 </div>
                 <div class="compact-actions wiring-toolbar-actions">
-                  <label class="toggle-row mini-toggle wiring-filter-toggle">
-                    <input id="wiringImagesOnly" type="checkbox" checked>
-                    <span>So imagens</span>
-                  </label>
                   <button id="wiringOpenExternal" type="button" class="app-btn secondary shell-icon-btn-wide" disabled><i class="bi bi-box-arrow-up-right me-2"></i>Abrir externamente</button>
                 </div>
               </div>
               <div class="wiring-search-wrapper">
-                <input id="wiringSearch" class="form-control wiring-search-input" type="search" placeholder="Buscar por nome ou tipo de arquivo">
+                <select id="wiringType" aria-label="Filtrar arquivos por categoria">
+                  <option value="all">Todos os arquivos</option>
+                  <option value="diagram">Diagramas e arquivos-fonte</option>
+                  <option value="component">Componentes</option>
+                  <option value="reference">Documentos de referência</option>
+                  <option value="image">Somente imagens</option>
+                </select>
+                <input id="wiringSearch" class="form-control wiring-search-input" type="search" placeholder="Buscar por nome ou extensão" aria-label="Buscar arquivos de ligações elétricas">
               </div>
               <div id="wiringList" class="wiring-list"></div>
             </aside>

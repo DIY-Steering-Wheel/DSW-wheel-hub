@@ -53,13 +53,14 @@
       </div>
       <div class="pedal-dual-grid">
         <div class="dual-range-card" data-pedal="brake">
-          <div class="dual-range-head"><strong>Eixo Y</strong><span id="pedalsBrakeRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Freio (Y)</strong><span id="pedalsBrakeRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
-            <div class="dual-range-track"></div>
-            <div id="pedalsBrakeFill" class="dual-range-fill"></div>
-            <div id="pedalsBrakeLive" class="dual-range-live"></div>
-            <input id="pedalsBrakeMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
-            <input id="pedalsBrakeMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
+            <div class="dual-range-track" aria-hidden="true">
+              <div id="pedalsBrakeFill" class="dual-range-fill"></div>
+              <div id="pedalsBrakeLive" class="dual-range-live"></div>
+            </div>
+            <input id="pedalsBrakeMinRange" class="dual-range-input" aria-label="Freio: limite mínimo" type="range" min="0" max="4095" step="1">
+            <input id="pedalsBrakeMaxRange" class="dual-range-input" aria-label="Freio: limite máximo" type="range" min="0" max="4095" step="1">
           </div>
           <div class="dual-range-values">
             <label class="field"><span>Min</span><input id="pedalsBrakeMin" type="number" min="0" max="4095"></label>
@@ -68,13 +69,14 @@
         </div>
 
         <div class="dual-range-card" data-pedal="accel">
-          <div class="dual-range-head"><strong>Eixo Z</strong><span id="pedalsAccelRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Acelerador (Z)</strong><span id="pedalsAccelRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
-            <div class="dual-range-track"></div>
-            <div id="pedalsAccelFill" class="dual-range-fill"></div>
-            <div id="pedalsAccelLive" class="dual-range-live"></div>
-            <input id="pedalsAccelMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
-            <input id="pedalsAccelMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
+            <div class="dual-range-track" aria-hidden="true">
+              <div id="pedalsAccelFill" class="dual-range-fill"></div>
+              <div id="pedalsAccelLive" class="dual-range-live"></div>
+            </div>
+            <input id="pedalsAccelMinRange" class="dual-range-input" aria-label="Acelerador: limite mínimo" type="range" min="0" max="4095" step="1">
+            <input id="pedalsAccelMaxRange" class="dual-range-input" aria-label="Acelerador: limite máximo" type="range" min="0" max="4095" step="1">
           </div>
           <div class="dual-range-values">
             <label class="field"><span>Min</span><input id="pedalsAccelMin" type="number" min="0" max="4095"></label>
@@ -83,13 +85,14 @@
         </div>
 
         <div class="dual-range-card" data-pedal="clutch">
-          <div class="dual-range-head"><strong>Eixo RX</strong><span id="pedalsClutchRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Embreagem (RX)</strong><span id="pedalsClutchRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
-            <div class="dual-range-track"></div>
-            <div id="pedalsClutchFill" class="dual-range-fill"></div>
-            <div id="pedalsClutchLive" class="dual-range-live"></div>
-            <input id="pedalsClutchMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
-            <input id="pedalsClutchMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
+            <div class="dual-range-track" aria-hidden="true">
+              <div id="pedalsClutchFill" class="dual-range-fill"></div>
+              <div id="pedalsClutchLive" class="dual-range-live"></div>
+            </div>
+            <input id="pedalsClutchMinRange" class="dual-range-input" aria-label="Embreagem: limite mínimo" type="range" min="0" max="4095" step="1">
+            <input id="pedalsClutchMaxRange" class="dual-range-input" aria-label="Embreagem: limite máximo" type="range" min="0" max="4095" step="1">
           </div>
           <div class="dual-range-values">
             <label class="field"><span>Min</span><input id="pedalsClutchMin" type="number" min="0" max="4095"></label>
@@ -98,13 +101,14 @@
         </div>
 
         <div class="dual-range-card" data-pedal="hbrake">
-          <div class="dual-range-head"><strong>Eixo RY</strong><span id="pedalsHbrakeRangeLabel">0 - 1023</span></div>
+          <div class="dual-range-head"><strong>Freio de mão (RY)</strong><span id="pedalsHbrakeRangeLabel">0 - 1023</span></div>
           <div class="dual-range-shell">
-            <div class="dual-range-track"></div>
-            <div id="pedalsHbrakeFill" class="dual-range-fill"></div>
-            <div id="pedalsHbrakeLive" class="dual-range-live"></div>
-            <input id="pedalsHbrakeMinRange" class="dual-range-input dual-range-min" type="range" min="0" max="4095" step="1">
-            <input id="pedalsHbrakeMaxRange" class="dual-range-input dual-range-max" type="range" min="0" max="4095" step="1">
+            <div class="dual-range-track" aria-hidden="true">
+              <div id="pedalsHbrakeFill" class="dual-range-fill"></div>
+              <div id="pedalsHbrakeLive" class="dual-range-live"></div>
+            </div>
+            <input id="pedalsHbrakeMinRange" class="dual-range-input" aria-label="Freio de mão: limite mínimo" type="range" min="0" max="4095" step="1">
+            <input id="pedalsHbrakeMaxRange" class="dual-range-input" aria-label="Freio de mão: limite máximo" type="range" min="0" max="4095" step="1">
           </div>
           <div class="dual-range-values">
             <label class="field"><span>Min</span><input id="pedalsHbrakeMin" type="number" min="0" max="4095"></label>

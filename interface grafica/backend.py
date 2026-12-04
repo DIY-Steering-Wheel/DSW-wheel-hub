@@ -27,6 +27,8 @@ SERIAL_BAUDRATE = 115200
 SERIAL_TIMEOUT = 0.35
 HISTORY_LIMIT = 120
 PROFILE_LIMIT = 24
+WIRING_DOCUMENTS = ("button box pinout.txt", "adafruit boards.txt", "RCM_mode.xlsx")
+WIRING_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg"}
 PORT_SCAN_INTERVAL = 2.5
 STATE_POLL_INTERVAL = 0.35
 SHIFTER_POLL_INTERVAL = 0.18
@@ -43,6 +45,10 @@ KNOWN_VID_PID = {
     (0x1B4F, 0x9205),  # SparkFun Pro Micro 5V
     (0x1B4F, 0x9206),  # SparkFun Pro Micro 3.3V
     (0x1B4F, 0x9208),  # LilyPad USB / related ATmega32U4 variants
+}
+BOOTLOADER_USB_IDS = {
+    "promicro": {(0x1B4F, 0x9203), (0x1B4F, 0x9205)},
+    "leonardo": {(0x2341, 0x0036), (0x2341, 0x0037), (0x2341, 0x0237), (0x2A03, 0x0036), (0x2A03, 0x0037)},
 }
 
 FLAG_DETAILS: dict[str, dict[str, str]] = {
@@ -223,6 +229,19 @@ def _next_profile_name(profile_dir: Path, base_name: str, current_file: str = ""
         index += 1
 
 
+def _migrate_profiles(source_dir: Path, profile_dir: Path) -> None:
+    for source in source_dir.glob("*.json"):
+        if not source.is_file():
+            continue
+        target = profile_dir / source.name
+        if target.exists():
+            if source.read_bytes() == target.read_bytes():
+                source.unlink()
+                continue
+            target = profile_dir / f"{_next_profile_name(profile_dir, source.stem)}.json"
+        shutil.move(str(source), target)
+
+
 def _extract_firmware_code(name: str) -> str:
     match = re.search(r"_v([0-9a-z]+)\.hex$", (name or "").lower())
     return match.group(1) if match else ""
@@ -267,8 +286,16 @@ class WheelController:
             else:
                 # Fallback to candidate even if missing; code will handle missing files
                 self.app_dir = candidate
-        self.profile_dir = self.app_dir / "profiles"
+        local_app_data = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
+        self.data_dir = local_app_data / "DSW Wheel Hub"
+        self.profile_dir = self.data_dir / "profiles"
         self.profile_dir.mkdir(parents=True, exist_ok=True)
+        _migrate_profiles(self.app_dir / "profiles", self.profile_dir)
+        self._last_port_path = self.data_dir / "last-port.txt"
+        try:
+            self.last_port = self._last_port_path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            self.last_port = ""
         self.firmware_sources = {
             "promicro": {
                 "key": "promicro",
@@ -358,6 +385,7 @@ class WheelController:
         self.notes: list[str] = []
         self.flash_state: dict[str, Any] = {
             "baseline_ports": [],
+            "baseline_captured": False,
             "bootloader_port": "",
             "detected_bootloader_port": "",
             "selected_firmware": "",
@@ -368,6 +396,7 @@ class WheelController:
             "last_missing_flags": [],
             "board": self.firmware_board,
         }
+        self._external_firmware: tuple[str, bytes] | None = None
         self.firmware_catalog = self._load_firmware_catalog()
         self.firmware_feature_options = self._build_firmware_feature_options()
         self._stop_event = threading.Event()
@@ -643,12 +672,12 @@ class WheelController:
 
     def _wiring_preview_type(self, path: Path) -> str:
         suffix = path.suffix.lower()
-        if suffix in {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg"}:
+        if suffix in WIRING_IMAGE_EXTENSIONS:
             return "image"
         if suffix == ".pdf":
             return "pdf"
-        if suffix == ".json":
-            return "json"
+        if suffix == ".txt":
+            return "text"
         return "unsupported"
 
     def _wiring_title(self, path: Path) -> str:
@@ -656,21 +685,45 @@ class WheelController:
         title = re.sub(r"\s+", " ", title)
         return title[:1].upper() + title[1:] if title else path.stem
 
+    def _wiring_paths(self) -> dict[str, tuple[Path, str]]:
+        paths: dict[str, tuple[Path, str]] = {}
+        for folder in dict.fromkeys((self.wirings_dir, self.app_dir / "wirings", self.root / "wirings")):
+            if folder.is_dir():
+                for path in folder.iterdir():
+                    if path.is_file():
+                        paths.setdefault(path.name.casefold(), (path, "diagram"))
+        for root in dict.fromkeys((self.app_dir.parent, self.root)):
+            resources = root / "resources"
+            if resources.is_dir():
+                for path in resources.iterdir():
+                    if path.is_file() and path.suffix.lower() in WIRING_IMAGE_EXTENSIONS:
+                        paths.setdefault(path.name.casefold(), (path, "component"))
+            for name in WIRING_DOCUMENTS:
+                path = root / "docs" / name
+                if path.is_file():
+                    paths.setdefault(name.casefold(), (path, "reference"))
+        return paths
+
     def _wiring_files(self) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
-        if not self.wirings_dir.exists():
-            return items
-        for path in sorted(item for item in self.wirings_dir.iterdir() if item.is_file()):
+        for _, (path, category) in sorted(self._wiring_paths().items()):
             preview_type = self._wiring_preview_type(path)
+            preview_text = ""
+            if preview_type == "text":
+                try:
+                    preview_text = path.read_text(encoding="utf-8-sig", errors="replace")
+                except OSError:
+                    preview_type = "unsupported"
             items.append(
                 {
                     "file": path.name,
                     "title": self._wiring_title(path),
+                    "category": category,
                     "extension": path.suffix.lower(),
                     "preview_type": preview_type,
                     "preview_available": preview_type != "unsupported",
+                    "preview_text": preview_text,
                     "file_uri": path.resolve().as_uri(),
-                    "path": str(path.resolve()),
                 }
             )
         return items
@@ -697,12 +750,12 @@ class WheelController:
         target = str(board or "").strip().lower()
         if target not in self.firmware_sources:
             return {"ok": False, "message": "Placa de firmware invalida."}
-        if self.flash_state.get("busy"):
-            return {"ok": False, "message": "Aguarde a operacao atual do firmware terminar."}
-        self.firmware_board = target
-        self._reload_firmware_catalog()
-        self.reset_flash_wizard()
-        self.flash_state["board"] = self.firmware_board
+        with self._lock:
+            if self.flash_state["busy"]:
+                return {"ok": False, "message": "Aguarde a operacao atual do firmware terminar."}
+            self.firmware_board = target
+            self._reload_firmware_catalog()
+            self.reset_flash_wizard()
         return {"ok": True, "message": f"Catalogo de firmware ajustado para {self.firmware_sources[target]['title']}."}
 
     def _build_profile_payload(self, name: str) -> dict[str, Any]:
@@ -719,16 +772,18 @@ class WheelController:
         }
 
     def _find_new_port(self, baseline: set[str], timeout_seconds: float = BOOTLOADER_DETECT_TIMEOUT) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-        deadline = time.time() + timeout_seconds
+        deadline = time.monotonic() + timeout_seconds
         last_ports: list[dict[str, Any]] = []
-        while time.time() < deadline:
+        bootloader_ids = BOOTLOADER_USB_IDS[self.firmware_board]
+        while time.monotonic() < deadline:
             ports = self.refresh_ports(force=True)
             last_ports = ports
             new_ports = [item for item in ports if item["device"] not in baseline]
-            if new_ports:
-                new_ports.sort(key=lambda item: (-item["score"], item["device"]))
-                return new_ports[0], ports
-            time.sleep(0.35)
+            known = [item for item in new_ports if (item["vid"], item["pid"]) in bootloader_ids]
+            candidates = known or [item for item in new_ports if item["likely"]]
+            if len(candidates) == 1:
+                return candidates[0], ports
+            time.sleep(0.2)
         return None, last_ports
 
     def _set_flash_stage(self, stage: str, message: str = "") -> None:
@@ -915,6 +970,8 @@ class WheelController:
 
     def connect(self, port_name: str = "") -> dict[str, Any]:
         with self._lock:
+            if self.flash_state["busy"]:
+                return {"ok": False, "message": "Aguarde a gravação do firmware terminar."}
             self.refresh_ports(force=True)
             candidate_names: list[str] = []
 
@@ -929,17 +986,18 @@ class WheelController:
                 return {"ok": False, "message": self.last_error}
 
             self._close_serial()
+            self._clear_error()
 
             for candidate in candidate_names:
                 try:
                     ser = self._open_port(candidate)
+                    self._serial = ser
                     version = self._identify_port(ser)
                     if not version:
-                        ser.close()
+                        self._close_serial()
                         continue
 
                     info = next((item for item in self._ports if item["device"] == candidate), None)
-                    self._serial = ser
                     self.connection.update(
                         {
                             "connected": True,
@@ -954,13 +1012,23 @@ class WheelController:
                     self._push_history("tx", "V", version, True)
                     self._clear_error()
                     self._apply_firmware_version(version)
-                    self.load_device_snapshot()
+                    settings = self.load_device_snapshot()
+                    if not settings["ok"]:
+                        self._close_serial()
+                        self._set_error(f"A placa em {candidate} não respondeu à leitura das configurações.")
+                        continue
                     self._update_device_monitor(force=True)
                     self.request_snapshot_refresh()
+                    if self.last_port != candidate:
+                        try:
+                            self._last_port_path.write_text(candidate, encoding="utf-8")
+                        except OSError:
+                            pass
+                        self.last_port = candidate
                     return {"ok": True, "message": f"Conectado em {candidate}."}
                 except (serial.SerialException, OSError) as exc:
+                    self._close_serial()
                     self._set_error(f"Falha ao abrir {candidate}: {exc}")
-                    continue
 
             return {"ok": False, "message": self.last_error or "Nao foi possivel validar a firmware em nenhuma porta."}
 
@@ -2017,7 +2085,11 @@ class WheelController:
 
     def reset_flash_wizard(self) -> dict[str, Any]:
         with self._lock:
+            if self.flash_state["busy"]:
+                return {"ok": False, "message": "Aguarde a gravação atual terminar."}
+            self._external_firmware = None
             self.flash_state["baseline_ports"] = []
+            self.flash_state["baseline_captured"] = False
             self.flash_state["bootloader_port"] = ""
             self.flash_state["detected_bootloader_port"] = ""
             self.flash_state["selected_firmware"] = ""
@@ -2033,7 +2105,10 @@ class WheelController:
         ports = self.refresh_ports(force=True)
         baseline = [item["device"] for item in ports]
         with self._lock:
+            if self.flash_state["busy"]:
+                return {"ok": False, "message": "Aguarde a gravação atual terminar."}
             self.flash_state["baseline_ports"] = baseline
+            self.flash_state["baseline_captured"] = True
             self.flash_state["bootloader_port"] = ""
             self.flash_state["detected_bootloader_port"] = ""
             self.flash_state["last_log"] = ""
@@ -2042,13 +2117,18 @@ class WheelController:
         return {"ok": True, "message": "Portas base capturadas. Agora aperte o botao vermelho e avance para detectar o bootloader.", "ports": ports, "baseline": baseline}
 
     def detect_bootloader_port(self) -> dict[str, Any]:
-        baseline = set(self.flash_state.get("baseline_ports") or [])
-        if not baseline:
-            return {"ok": False, "message": "Capture as portas atuais antes de procurar o bootloader."}
+        with self._lock:
+            if self.flash_state["busy"]:
+                return {"ok": False, "message": "Aguarde a gravação atual terminar."}
+            if not self.flash_state["baseline_captured"]:
+                return {"ok": False, "message": "Capture as portas atuais antes de procurar o bootloader."}
+            baseline = set(self.flash_state["baseline_ports"])
 
         chosen, ports = self._find_new_port(baseline)
         if chosen:
             with self._lock:
+                if self.flash_state["busy"] or not self.flash_state["baseline_captured"]:
+                    return {"ok": False, "message": "A detecção foi interrompida por outra operação de firmware."}
                 self.flash_state["bootloader_port"] = chosen["device"]
                 self.flash_state["detected_bootloader_port"] = chosen["device"]
                 self.flash_state["wizard_stage"] = "bootloader-detected"
@@ -2060,50 +2140,103 @@ class WheelController:
             }
         return {"ok": False, "message": "Nenhuma nova porta apareceu. Aperte o botao vermelho e tente detectar de novo."}
 
-    def arm_and_flash_firmware(self, firmware_name: str) -> dict[str, Any]:
-        target = next((item for item in self.firmware_catalog if item["name"] == firmware_name), None)
-        if not target:
-            return {"ok": False, "message": "Firmware nao encontrado no catalogo."}
-        if not self.avrdude_path.exists() or not self.avrdude_conf_path.exists():
-            return {"ok": False, "message": "Arquivos do avrdude nao encontrados na pasta local."}
-
-        baseline_ports = [item["device"] for item in self.refresh_ports(force=True)]
-        with self._lock:
-            self.flash_state["baseline_ports"] = baseline_ports
-            self.flash_state["selected_firmware"] = firmware_name
-            self.flash_state["armed_for_flash"] = True
-            self.flash_state["busy"] = True
-            self._set_flash_stage("armed", "Gravacao armada. Aperte o botao vermelho novamente. Assim que o bootloader aparecer, a gravacao comeca sozinha.")
-
-        chosen = None
-        ports: list[dict[str, Any]] = []
+    def select_external_firmware(self, path: Path) -> dict[str, Any]:
+        if path.suffix.lower() != ".hex":
+            return {"ok": False, "message": "Selecione um arquivo Intel HEX (.hex)."}
         try:
-            with self._lock:
-                self._close_serial()
-                self.diagnostics["controller_state"] = None
-                self.diagnostics["controller_state_label"] = "Desconectado"
-            chosen, ports = self._find_new_port(set(baseline_ports))
-            if not chosen:
-                return {"ok": False, "message": "O bootloader nao reapareceu a tempo. Arme de novo e pressione o botao vermelho outra vez."}
+            content = path.read_bytes()
+        except OSError as exc:
+            return {"ok": False, "message": f"Não foi possível ler {path.name}: {exc}"}
+        has_data = False
+        has_end = False
+        try:
+            for line in content.decode("ascii").splitlines():
+                if not line.strip():
+                    continue
+                if not line.startswith(":") or has_end:
+                    raise ValueError
+                record = bytes.fromhex(line[1:])
+                if len(record) < 5 or len(record) != record[0] + 5 or sum(record) % 256:
+                    raise ValueError
+                has_data |= record[3] == 0 and record[0] > 0
+                has_end = record[3] == 1 and record[0] == 0
+            if not (has_data and has_end):
+                raise ValueError
+        except ValueError:
+            return {"ok": False, "message": "Arquivo Intel HEX inválido ou incompleto."}
+        with self._lock:
+            if self.flash_state["busy"]:
+                return {"ok": False, "message": "Aguarde a gravação atual terminar."}
+            self._external_firmware = (path.name, content)
+        return {"ok": True, "firmware": {"name": path.name, "external": True}}
 
+    def arm_and_flash_firmware(self, firmware_name: str, external: bool = False) -> dict[str, Any]:
+        with self._lock:
+            if self.flash_state["busy"]:
+                return {"ok": False, "message": "Já existe uma gravação em andamento."}
+            if external:
+                selected = self._external_firmware
+                if not selected or selected[0] != firmware_name:
+                    return {"ok": False, "message": "Escolha novamente o arquivo de firmware externo."}
+            else:
+                target = next((item for item in self.firmware_catalog if item["name"] == firmware_name), None)
+                if not target:
+                    return {"ok": False, "message": "Firmware nao encontrado no catalogo."}
+            if not self.avrdude_path.exists() or not self.avrdude_conf_path.exists():
+                return {"ok": False, "message": "Arquivos do avrdude nao encontrados na pasta local."}
+            self.flash_state["busy"] = True
+        try:
+            if external:
+                with tempfile.TemporaryDirectory(prefix="dsw-firmware-") as directory:
+                    path = Path(directory) / "firmware.hex"
+                    path.write_bytes(selected[1])
+                    return self._arm_and_flash_file(firmware_name, str(path))
+            return self._arm_and_flash_file(firmware_name, target["path"])
+        except OSError as exc:
             with self._lock:
-                self.flash_state["bootloader_port"] = chosen["device"]
-                self.flash_state["detected_bootloader_port"] = chosen["device"]
-                self._set_flash_stage("flashing", f"Bootloader reapareceu em {chosen['device']}. Iniciando gravacao automatica.")
-
-            return self.flash_firmware(firmware_name, chosen["device"])
+                self._set_flash_stage("flash-error", str(exc))
+            return {"ok": False, "message": f"Falha ao preparar a gravação: {exc}"}
         finally:
             with self._lock:
                 self.flash_state["armed_for_flash"] = False
                 self.flash_state["busy"] = False
-                if chosen is None and ports:
+
+    def _arm_and_flash_file(self, firmware_name: str, firmware_path: str) -> dict[str, Any]:
+        baseline_ports = [item["device"] for item in self.refresh_ports(force=True)]
+        with self._lock:
+            self.flash_state["baseline_ports"] = baseline_ports
+            self.flash_state["baseline_captured"] = True
+            self.flash_state["selected_firmware"] = firmware_name
+            self.flash_state["armed_for_flash"] = True
+            self._set_flash_stage("armed", "Pressione RESET na placa agora. A gravação começa quando o bootloader aparecer.")
+            self._close_serial()
+            self.diagnostics["controller_state"] = None
+            self.diagnostics["controller_state_label"] = "Desconectado"
+        chosen, ports = self._find_new_port(set(baseline_ports))
+        if not chosen:
+            message = "O bootloader não apareceu a tempo. Clique em Tentar novamente e pressione RESET quando solicitado."
+            with self._lock:
+                self._set_flash_stage("flash-timeout", message)
+                if ports:
                     self.flash_state["baseline_ports"] = [item["device"] for item in ports]
+            return {"ok": False, "message": message}
+        return self._flash_firmware_file(firmware_name, firmware_path, chosen["device"])
 
     def flash_firmware(self, firmware_name: str, bootloader_port: str = "") -> dict[str, Any]:
         target = next((item for item in self.firmware_catalog if item["name"] == firmware_name), None)
         if not target:
             return {"ok": False, "message": "Firmware nao encontrado no catalogo."}
+        with self._lock:
+            if self.flash_state["busy"]:
+                return {"ok": False, "message": "Já existe uma gravação em andamento."}
+            self.flash_state["busy"] = True
+        try:
+            return self._flash_firmware_file(firmware_name, target["path"], bootloader_port)
+        finally:
+            with self._lock:
+                self.flash_state["busy"] = False
 
+    def _flash_firmware_file(self, firmware_name: str, firmware_path: str, bootloader_port: str) -> dict[str, Any]:
         port = (bootloader_port or self.flash_state.get("bootloader_port") or "").strip()
         if not port:
             return {"ok": False, "message": "Nenhuma porta de bootloader selecionada."}
@@ -2111,10 +2244,9 @@ class WheelController:
             return {"ok": False, "message": "Arquivos do avrdude nao encontrados na pasta local."}
 
         self.disconnect()
-        command = self._flash_command(target["path"], port)
+        command = self._flash_command(firmware_path, port)
 
         with self._lock:
-            self.flash_state["busy"] = True
             self.flash_state["selected_firmware"] = firmware_name
             self.flash_state["bootloader_port"] = port
             self.flash_state["detected_bootloader_port"] = port
@@ -2144,20 +2276,23 @@ class WheelController:
                 self.flash_state["wizard_stage"] = "flash-complete"
             return {"ok": True, "message": f"Firmware {firmware_name} gravado com sucesso.", "log": log.strip()}
         except subprocess.TimeoutExpired as exc:
-            log = ((exc.stdout or "") + "\n" + (exc.stderr or "")).strip()
+            output = [part.decode(errors="replace") if isinstance(part, bytes) else (part or "") for part in (exc.stdout, exc.stderr)]
+            log = "\n".join(output).strip()
             with self._lock:
                 self.flash_state["last_log"] = log
                 self.flash_state["wizard_stage"] = "flash-timeout"
             return {"ok": False, "message": "Tempo esgotado durante a gravacao do firmware.", "log": log}
-        finally:
+        except OSError as exc:
             with self._lock:
-                self.flash_state["busy"] = False
+                self._set_flash_stage("flash-error", str(exc))
+            return {"ok": False, "message": f"Não foi possível executar o avrdude: {exc}"}
 
     def get_snapshot(self) -> dict[str, Any]:
         with self._lock:
             return copy.deepcopy(
                 {
                     "connected": self.connection["connected"],
+                    "last_port": self.last_port,
                     "connection": self.connection,
                     "ports": self._ports,
                     "firmware": self.firmware,
@@ -2201,9 +2336,10 @@ class WheelController:
             return {"ok": False, "message": f"Falha ao abrir {target.name}: {exc}"}
 
     def open_wiring_file(self, file_name: str) -> dict[str, Any]:
-        target = self.wirings_dir / Path(file_name).name
-        if not target.exists() or not target.is_file():
+        entry = self._wiring_paths().get(file_name.casefold())
+        if entry is None or not entry[0].is_file():
             return {"ok": False, "message": "Diagrama nao encontrado."}
+        target = entry[0]
         try:
             os.startfile(str(target))
             return {"ok": True, "message": f"Abrindo {target.name} externamente."}
@@ -2214,6 +2350,10 @@ class WheelController:
 class WebApi:
     def __init__(self, controller: WheelController) -> None:
         self.controller = controller
+        self._connection_lock = threading.Lock()
+
+    def _window_busy(self) -> bool:
+        return self._connection_lock.locked() or self.controller.flash_state["busy"]
 
     def get_snapshot(self) -> dict[str, Any]:
         return self.controller.get_snapshot()
@@ -2226,8 +2366,13 @@ class WebApi:
         return {"ok": True, "message": "Portas atualizadas.", "data": self.controller.get_snapshot()}
 
     def connect(self, port_name: str = "") -> dict[str, Any]:
-        result = self.controller.connect(port_name)
-        return {**result, "data": self.controller.get_snapshot()}
+        if not self._connection_lock.acquire(blocking=False):
+            return {"ok": False, "message": "Aguardando o dispositivo responder."}
+        try:
+            result = self.controller.connect(port_name)
+            return {**result, "data": self.controller.get_snapshot()}
+        finally:
+            self._connection_lock.release()
 
     def disconnect(self) -> dict[str, Any]:
         result = self.controller.disconnect()
@@ -2337,8 +2482,16 @@ class WebApi:
         result = self.controller.detect_bootloader_port()
         return {**result, "data": self.controller.get_snapshot()}
 
-    def arm_and_flash_firmware(self, firmware_name: str) -> dict[str, Any]:
-        result = self.controller.arm_and_flash_firmware(firmware_name)
+    def pick_external_firmware(self) -> dict[str, Any]:
+        import webview
+
+        selection = webview.windows[0].create_file_dialog(file_types=("Firmware Intel HEX (*.hex)",))
+        if not selection:
+            return {"ok": False, "cancelled": True}
+        return self.controller.select_external_firmware(Path(selection[0]))
+
+    def arm_and_flash_firmware(self, firmware_name: str, external: bool = False) -> dict[str, Any]:
+        result = self.controller.arm_and_flash_firmware(firmware_name, external)
         return {**result, "data": self.controller.get_snapshot()}
 
     def flash_firmware(self, firmware_name: str, bootloader_port: str = "") -> dict[str, Any]:

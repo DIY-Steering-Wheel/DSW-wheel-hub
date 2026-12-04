@@ -4,11 +4,17 @@
       <div class="card-head">
         <div>
           <div class="card-kicker">Placa conectada</div>
-          <h3>Identificacao e recursos</h3>
+          <h3>Identificação e recursos</h3>
         </div>
       </div>
-      <div id="connectionEmptyState" class="note-panel note-panel-warning is-hidden">Nenhuma placa conectada. Conecte para exibir os recursos disponiveis.</div>
-      <div id="connectionSpecList" class="connection-spec-list">
+      <div id="connectionEmptyState" class="connection-empty-state" role="status">
+        <span class="connection-empty-icon" aria-hidden="true"><i class="bi bi-usb-symbol"></i></span>
+        <div>
+          <strong>Nenhuma placa conectada</strong>
+          <div>Selecione uma porta serial na barra inferior e clique em Conectar.</div>
+        </div>
+      </div>
+      <div id="connectionSpecList" class="connection-spec-list is-hidden">
         <div class="metric-box connection-spec-item">
           <span>Firmware</span>
           <strong id="connectionFirmware">-</strong>
@@ -50,16 +56,16 @@
         <div class="section-headline">
           <div>
             <div class="card-kicker">Ferramentas</div>
-            <h3>Firmware e utilitarios</h3>
+            <h3>Firmware e utilitários</h3>
           </div>
           <button type="button" class="app-btn secondary shell-icon-btn help-trigger" data-help-key="firmware-tools" title="Ajuda das ferramentas"><i class="bi bi-question-lg"></i></button>
         </div>
       </div>
       <div class="inline-actions">
-        <button id="connectionRefreshSnapshot" class="app-btn secondary">Recarregar snapshot</button>
-        <button id="connectionOpenFirmware" class="app-btn primary">Gravar firmware</button>
-        <button id="connectionOpenWirings" class="app-btn secondary shell-icon-btn-wide"><i class="bi bi-diagram-3 me-2"></i>Ligacoes Eletricas</button>
-        <button id="connectionWindowSettings" class="app-btn secondary shell-icon-btn-wide"><i class="bi bi-sliders me-2"></i>Configurar</button>
+        <button id="connectionRefreshSnapshot" class="app-btn secondary"><i class="bi bi-arrow-clockwise me-2"></i>Recarregar snapshot</button>
+        <button id="connectionOpenFirmware" class="app-btn primary"><i class="bi bi-cpu me-2"></i>Gravar firmware</button>
+        <button id="connectionOpenWirings" class="app-btn secondary"><i class="bi bi-diagram-3 me-2"></i>Ligações elétricas</button>
+        <button id="connectionWindowSettings" class="app-btn secondary"><i class="bi bi-sliders me-2"></i>Configurar</button>
       </div>
       <div id="connectionTools" class="tool-grid mt-3"></div>
     </article>

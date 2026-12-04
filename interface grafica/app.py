@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ctypes
+from ctypes import wintypes
 import os
 from pathlib import Path
 import sys
@@ -26,20 +28,7 @@ TAB_ORDER = [
 ]
 
 
-def build_ui(root: Path) -> Path:
-    ui_root = root / "interface grafica" / "ui"
-    # When frozen by cx_Freeze the layout may place resource files next to the
-    # executable instead of under the package lib folder. Try a few fallbacks
-    # so the app can find the UI files both in source and in the frozen bundle.
-    if not ui_root.exists():
-        exe_parent = Path(sys.executable).resolve().parent
-        alt1 = exe_parent / "interface grafica" / "ui"
-        alt2 = exe_parent.parent / "interface grafica" / "ui"
-        if alt1.exists():
-            ui_root = alt1
-        elif alt2.exists():
-            ui_root = alt2
-
+def build_ui(ui_root: Path) -> Path:
     template = (ui_root / "template.html").read_text(encoding="utf-8")
 
     for tab_name in TAB_ORDER:
@@ -52,13 +41,61 @@ def build_ui(root: Path) -> Path:
     return target
 
 
+def set_native_window_style(window: webview.Window, icon_path: Path) -> None:
+    browser_view = getattr(window.gui, "BrowserView", None)
+    if browser_view is None:
+        return
+    form = browser_view.instances.get(window.uid)
+    if form is None:
+        return
+
+    from System import Action
+    from System.Drawing import Icon
+
+    def update_form() -> None:
+        if icon_path.is_file():
+            form.Icon = Icon(str(icon_path))
+
+        set_attribute = ctypes.windll.dwmapi.DwmSetWindowAttribute
+        set_attribute.argtypes = (wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)
+        set_attribute.restype = ctypes.c_long
+        handle = form.Handle.ToInt64()
+        enabled = wintypes.BOOL(True)
+        if set_attribute(handle, 20, ctypes.byref(enabled), ctypes.sizeof(enabled)) != 0:
+            # Older builds of Windows 10 used 19 for immersive dark mode.
+            set_attribute(handle, 19, ctypes.byref(enabled), ctypes.sizeof(enabled))
+
+        # Windows 11 also accepts explicit caption and text colors, including
+        # when Windows itself is configured to use the light theme.
+        caption = wintypes.DWORD(0x2C1C11)  # COLORREF for #111c2c
+        foreground = wintypes.DWORD(0xFFF4ED)  # COLORREF for #edf4ff
+        set_attribute(handle, 35, ctypes.byref(caption), ctypes.sizeof(caption))
+        set_attribute(handle, 36, ctypes.byref(foreground), ctypes.sizeof(foreground))
+
+    form.Invoke(Action(update_form))
+
+
+def webview_storage(data_dir: Path) -> Path:
+    storage_path = data_dir / "WebView"
+    legacy_path = Path(tempfile.gettempdir()) / "DSW-Wheel-Hub-webview"
+    if legacy_path.is_dir() and not storage_path.exists():
+        try:
+            legacy_path.rename(storage_path)
+        except OSError:
+            # An older process may still have the previous cache open.
+            pass
+    storage_path.mkdir(parents=True, exist_ok=True)
+    return storage_path
+
+
 def main() -> None:
-    root = Path(__file__).resolve().parents[1]
+    frozen = getattr(sys, "frozen", False)
+    root = Path(sys.executable).resolve().parent if frozen else Path(__file__).resolve().parents[1]
     controller = WheelController(root)
     api = WebApi(controller)
-    index_path = build_ui(root)
-    storage_path = Path(tempfile.gettempdir()) / "DSW-Wheel-Hub-webview"
-    storage_path.mkdir(parents=True, exist_ok=True)
+    ui_root = controller.app_dir / "ui"
+    index_path = ui_root / "index.html" if frozen else build_ui(ui_root)
+    storage_path = webview_storage(controller.data_dir)
     preferred_gui = os.environ.get("BRWHEEL_WEBVIEW_GUI", "").strip().lower()
 
     if not preferred_gui:
@@ -73,11 +110,16 @@ def main() -> None:
         "min_size": (800, 600),
         "maximized": True,
         "confirm_close": True,
+        "background_color": "#0b1422",
         "text_select": False,
     }
 
     print(f"[DSW Wheel Hub] Iniciando backend: {preferred_gui}")
-    webview.create_window(**window_options)
+    window = webview.create_window(**window_options)
+    window.events.closing += api._window_busy
+    icon_path = controller.app_dir / "DSWDSW.ico"
+    if sys.platform == "win32":
+        window.events.shown += lambda: set_native_window_style(window, icon_path)
     webview.start(
         gui=preferred_gui,
         debug=False,
