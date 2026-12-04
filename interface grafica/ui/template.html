@@ -318,7 +318,7 @@
           <div class="section-headline modal-headline">
             <div>
               <div class="mini-label">Force Feedback</div>
-              <h5 class="modal-title mb-0">Saida e mapeamento</h5>
+              <h5 class="modal-title mb-0">Saída e mapeamento</h5>
             </div>
             <button type="button" class="app-btn secondary shell-icon-btn help-trigger" data-help-key="ffb-output" title="Ajuda da saida FFB"><i class="bi bi-question-lg"></i></button>
           </div>
@@ -330,7 +330,7 @@
               <input id="ffbOutputEnabled" type="checkbox">
               <span>Saida DAC habilitada</span>
             </label>
-            <label class="field">
+            <label id="ffbOutputModeField" class="field">
               <span>Modo de saida</span>
               <select id="ffbOutputMode">
                 <option value="pwm+-">pwm+-</option>
@@ -350,6 +350,7 @@
               <input id="ffbOutputPhase" type="checkbox">
               <span>PWM com correcao de fase</span>
             </label>
+            <div id="ffbPwmBalanceSlot" class="field-wide is-hidden"></div>
             <label id="ffbDesktopMonitorField" class="toggle-row field-wide"><input id="ffbDesktopMonitor" type="checkbox"><span>Monitor serial do FFB</span></label>
             <label id="ffbDesktopAxisField" class="field field-wide">
               <span>Eixo que alimenta o xFFB</span>

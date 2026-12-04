@@ -116,7 +116,7 @@ def main() -> None:
 
     print(f"[DSW Wheel Hub] Iniciando backend: {preferred_gui}")
     window = webview.create_window(**window_options)
-    window.events.closing += api._window_busy
+    window.events.closing += api._can_close_window
     icon_path = controller.app_dir / "DSWDSW.ico"
     if sys.platform == "win32":
         window.events.shown += lambda: set_native_window_style(window, icon_path)

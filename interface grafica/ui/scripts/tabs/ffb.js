@@ -64,7 +64,9 @@
 
     renderDesktop(snapshot, app);
     renderOutput(snapshot, app);
-    app.toggleHidden(app.byId("ffbOpenOutputModal"), !snapshot.capabilities.supports_output_setup && !snapshot.capabilities.supports_axis_select);
+    var caps = snapshot.capabilities;
+    var hasPwmBalance = caps.supports_brake_scaling && !caps.has_load_cell;
+    app.toggleHidden(app.byId("ffbOpenOutputModal"), !caps.supports_output_setup && !caps.supports_axis_select && !hasPwmBalance);
     app.byId("ffbOpenOutputModal").disabled = !snapshot.connected;
   };
 
@@ -258,6 +260,9 @@
   function renderOutput(snapshot, app) {
     var output = module.state.outputDraft || snapshot.settings.output;
     var usesDac = output.uses_dac;
+    var hasOutputFields = snapshot.capabilities.supports_output_setup || snapshot.capabilities.supports_axis_select;
+    app.toggleHidden(app.byId("ffbOutputModeField"), !hasOutputFields);
+    app.toggleHidden(app.byId("ffbDesktopMonitorField"), !hasOutputFields);
     app.toggleHidden(app.byId("ffbOutputEnabledField"), !snapshot.capabilities.supports_output_setup || !usesDac);
     app.toggleHidden(app.byId("ffbOutputFrequencyField"), !snapshot.capabilities.supports_output_setup || usesDac);
     app.toggleHidden(app.byId("ffbOutputPhaseField"), !snapshot.capabilities.supports_output_setup || usesDac);

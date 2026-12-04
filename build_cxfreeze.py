@@ -89,7 +89,7 @@ build_ui(UI_DIR)
 
 setup(
     name="DSW Wheel Hub",
-    version="1.0.0",
+    version="1.0.2",
     description="Hub de configuracao e firmware para bases DSW Wheel.",
     options={"build_exe": build_exe_options},
     executables=[

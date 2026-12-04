@@ -4,7 +4,7 @@
 ;   2. "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\DSW-Wheel-Hub.iss
 
 #define MyAppName "DSW Wheel Hub"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.2"
 #define MyAppPublisher "Valdemir"
 #define MyAppExeName "DSW Wheel Hub.exe"
 #define MyBuildOutputDir "..\build\DSW-Wheel-Hub"

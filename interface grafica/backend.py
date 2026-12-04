@@ -2352,8 +2352,9 @@ class WebApi:
         self.controller = controller
         self._connection_lock = threading.Lock()
 
-    def _window_busy(self) -> bool:
-        return self._connection_lock.locked() or self.controller.flash_state["busy"]
+    def _can_close_window(self) -> bool:
+        # pywebview cancels the closing event when a handler returns False.
+        return not (self._connection_lock.locked() or self.controller.flash_state["busy"])
 
     def get_snapshot(self) -> dict[str, Any]:
         return self.controller.get_snapshot()

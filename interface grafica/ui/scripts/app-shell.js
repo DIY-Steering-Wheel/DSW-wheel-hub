@@ -12,6 +12,7 @@
       connecting: false,
       autoConnectPending: true,
       profileSelection: "",
+      brakeScalingDraft: null,
       firmwareUiStep: 1,
       firmwareMatches: [],
       firmwareSearch: null,
@@ -125,7 +126,7 @@
     },
     "ffb-output": {
       title: "Saida e mapeamento FFB",
-      what: "Agrupa o modo de saida, frequencia PWM/RCM, correcao de fase, monitor serial e eixo do xFFB quando suportado.",
+      what: "Agrupa o modo de saída, frequência PWM/RCM, correção de fase, PWM Balance, monitor serial e eixo do xFFB quando suportados.",
       when: "Use ao casar a firmware com seu driver, ponte H ou saida analogica.",
       care: "Mude a frequencia e a correcao de fase apenas se souber como seu hardware responde.",
       example: "Se sua ponte H trabalha melhor com outra frequencia PWM, ajuste aqui e teste a resposta."
@@ -1427,6 +1428,72 @@
     app.tabs[name] = module;
   }
 
+  function bindBrakeScaling() {
+    var number = byId("brakeScalingInput");
+    var range = byId("brakeScalingRange");
+
+    function preview(input, other) {
+      if (input.validity.valid && input.value !== "") {
+        other.value = input.value;
+        app.state.brakeScalingDraft = { value: input.valueAsNumber };
+      }
+    }
+
+    function submit() {
+      var snapshot = app.state.snapshot;
+      if (!snapshot || !snapshot.connected || !snapshot.capabilities.supports_brake_scaling) {
+        return;
+      }
+      var value = Number.isFinite(this.valueAsNumber)
+        ? Math.max(1, Math.min(255, Math.round(this.valueAsNumber)))
+        : snapshot.settings.brake_pressure;
+      range.value = number.value = value;
+      var draft = { value: value };
+      app.state.brakeScalingDraft = draft;
+      callApi("update_basic_settings", [{ brake_pressure: value }]).finally(function () {
+        if (app.state.brakeScalingDraft === draft) {
+          app.state.brakeScalingDraft = null;
+          range.value = number.value = app.state.snapshot.settings.brake_pressure;
+        }
+      });
+    }
+
+    number.oninput = function () { preview(number, range); };
+    range.oninput = function () { preview(range, number); };
+    number.onchange = range.onchange = submit;
+  }
+
+  function renderBrakeScaling(snapshot) {
+    var caps = snapshot.capabilities;
+    var available = snapshot.connected && caps.supports_brake_scaling;
+    var pedals = byId("pedalsBrakePressureSlot");
+    var output = byId("ffbPwmBalanceSlot");
+    toggleHidden(pedals, !available || !caps.has_load_cell);
+    toggleHidden(output, !available || caps.has_load_cell);
+    if (!available) {
+      app.state.brakeScalingDraft = null;
+      return;
+    }
+
+    var control = byId("brakeScalingControl");
+    var slot = caps.has_load_cell ? pedals : output;
+    if (control.parentElement !== slot) {
+      slot.appendChild(control);
+    }
+    var label = caps.has_load_cell ? "Escala do freio" : "PWM Balance";
+    var labelNode = byId("brakeScalingLabel");
+    if (labelNode.textContent !== label || !byId("brakeScalingHint").textContent) {
+      labelNode.textContent = label;
+      setText("brakeScalingHint", caps.has_load_cell
+        ? "Ajusta quanto da pressão medida pela célula de carga vira sinal de freio."
+        : "Equilibra a força do motor nos dois sentidos. O valor neutro é 128.", "");
+    }
+    var draft = app.state.brakeScalingDraft;
+    var value = draft ? draft.value : snapshot.settings.brake_pressure;
+    idleSet("brakeScalingRange", value);
+    idleSet("brakeScalingInput", value);
+  }
+
   function render(snapshot) {
     var tabName;
     app.state.snapshot = snapshot;
@@ -1440,6 +1507,7 @@
     renderFirmwareSelect();
     renderFirmwareWizard(snapshot);
     fillProfileOptions(snapshot);
+    renderBrakeScaling(snapshot);
 
     for (tabName in app.tabs) {
       if (app.tabs.hasOwnProperty(tabName) && app.tabs[tabName].render) {
@@ -1626,6 +1694,7 @@
     bindProfileJsonModal();
     bindFirmwareModal();
     bindWindowSettings();
+    bindBrakeScaling();
     loadWindowSettings();
 
     for (tabName in app.tabs) {
